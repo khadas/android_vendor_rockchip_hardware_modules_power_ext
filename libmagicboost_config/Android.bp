@@ -1,0 +1,23 @@
+cc_library_static {
+    name: "libmagicboost_config",
+    vendor: true,
+    srcs: [
+        "MagicBoostConfig.cpp",
+    ],
+    shared_libs: [
+        "libjsoncpp",
+        "libbase",
+    ],
+    export_include_dirs: ["include"],
+}
+
+cc_test {
+    name: "magicboost_config_test",
+    vendor: true,
+    srcs: ["test/test.cpp"],
+    static_libs: ["libmagicboost_config"],
+    shared_libs: [
+        "libjsoncpp",
+        "libbase",
+    ],
+} 

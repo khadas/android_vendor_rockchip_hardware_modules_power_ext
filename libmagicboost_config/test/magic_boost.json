@@ -1,0 +1,75 @@
+{
+    "hardware_info": [
+        {
+            "name": "cpu",
+            "description": "CPU",
+            "base_path": "/sys/devices/system/cpu/cpufreq",
+            "parser": "policy",
+            "info_min_path": "cpuinfo_min_freq",
+            "info_max_path": "cpuinfo_max_freq",
+            "min_path": "scaling_min_freq",
+            "max_path": "scaling_max_freq",
+            "governor_path": "scaling_governor"
+        },
+        {
+            "name": "gpu",
+            "description": "GPU",
+            "base_path": "/sys/class/devfreq",
+            "parser": "gpu",
+            "info_min_path": "min_freq",
+            "info_max_path": "max_freq",
+            "min_path": "min_freq",
+            "max_path": "max_freq",
+            "governor_path": "governor"
+        }
+    ],
+    "profiles": [
+        {
+            "name": "benchmark",
+            "description": "Benchmark profile",
+            "alias": [
+                "cpu_base_highest",
+                "gpu_base_highest"
+            ]
+        },
+        {
+            "name": "gaming",
+            "description": "Gaming profile",
+            "nodes": [
+                {
+                    "name": "cpu_freq_big_max",
+                    "alias": "cpu",
+                    "index": "1",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        },
+        {
+            "name": "cpu_base_highest",
+            "description": "Basic CPU adjuster, all cores highest frequency",
+            "nodes": [
+                {
+                    "name": "cpu_freq_all_max",
+                    "alias": "cpu",
+                    "index": "all",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        },
+        {
+            "name": "gpu_base_highest",
+            "description": "Basic GPU adjuster, highest frequency",
+            "nodes": [
+                {
+                    "name": "gpu_freq_max",
+                    "alias": "gpu",
+                    "index": "all",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        }
+    ]
+} 
