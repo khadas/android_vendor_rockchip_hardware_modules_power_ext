@@ -41,22 +41,3 @@ cc_binary {
         "libmagicboost_manager",
     ],
 }
-
-cc_test {
-    name: "VtsHalMagicBoostTargetTest",
-    vendor: true,
-    srcs: ["VtsHalMagicBoostTargetTest.cpp"],
-    shared_libs: [
-        "libbinder_ndk",
-        "libbase",
-        "libutils",
-        "rockchip.hardware.power-V1-ndk",
-    ],
-    static_libs: [
-        "libgtest",
-    ],
-    cflags: [
-        "-Wall",
-        "-Werror",
-    ],
-} 

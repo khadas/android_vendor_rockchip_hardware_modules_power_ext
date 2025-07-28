@@ -4,6 +4,7 @@
 #include <android/binder_process.h>
 #include <aidl/rockchip/hardware/power/IMagicBoost.h>
 #include <aidl/rockchip/hardware/power/IBoostSession.h>
+#include <aidl/android/hardware/power/IPower.h>
 #include <android-base/file.h>
 #include <thread>
 #include <vector>
@@ -13,6 +14,7 @@
 using aidl::rockchip::hardware::power::IMagicBoost;
 using aidl::rockchip::hardware::power::IBoostSession;
 using aidl::rockchip::hardware::power::BoostSessionTag;
+using aidl::android::hardware::power::IPower;
 using namespace std::chrono_literals;
 
 // Helper function to read a sysfs node
@@ -29,11 +31,28 @@ static bool readValue(const std::string& path, std::string& value) {
 class MagicBoostHalTest : public ::testing::Test {
 public:
     void SetUp() override {
+#ifdef AS_EXTENSION
+        const std::string instance = std::string() + IPower::descriptor + "/default";
+        // Use waitForService as recommended to avoid deprecated warnings
+        auto binder = ndk::SpAIBinder(AServiceManager_waitForService(instance.c_str()));
+        ASSERT_NE(nullptr, binder.get());
+
+        std::shared_ptr<IPower> powerService = IPower::fromBinder(binder);
+        ASSERT_NE(powerService, nullptr);
+
+        // Getting the extension
+        ndk::SpAIBinder magicBoostBinder;
+        ASSERT_EQ(STATUS_OK, AIBinder_getExtension(binder.get(), magicBoostBinder.getR()));
+        ASSERT_NE(nullptr, magicBoostBinder.get());
+        service = IMagicBoost::fromBinder(magicBoostBinder);
+#else
         const std::string instance = std::string() + IMagicBoost::descriptor + "/default";
         // Use waitForService as recommended to avoid deprecated warnings
         auto binder = ndk::SpAIBinder(AServiceManager_waitForService(instance.c_str()));
         service = IMagicBoost::fromBinder(binder);
+#endif
         ASSERT_NE(service, nullptr);
+
         ASSERT_TRUE(readValue(cpu0_info_max_freq_path, cpu0_info_max_freq));
         ASSERT_TRUE(readValue(cpu0_min_freq_path, cpu0_min_freq));
 

@@ -13,7 +13,6 @@ cc_library_static {
 
 cc_test {
     name: "magicboost_manager_test",
-    vendor: true,
     srcs: ["test/test.cpp"],
     static_libs: ["libmagicboost_manager"],
     shared_libs: [

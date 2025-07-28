@@ -1,0 +1,38 @@
+cc_test {
+    name: "VtsHalMagicBoostTargetTest",
+    srcs: ["VtsHalMagicBoostTargetTest.cpp"],
+    shared_libs: [
+        "libbinder_ndk",
+        "libbase",
+        "libutils",
+        "rockchip.hardware.power-V1-ndk",
+        "android.hardware.power-V4-ndk",
+    ],
+    static_libs: [
+        "libgtest",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+}
+
+cc_test {
+    name: "VtsHalMagicBoostAsExtensionTargetTest",
+    srcs: ["VtsHalMagicBoostTargetTest.cpp"],
+    shared_libs: [
+        "libbinder_ndk",
+        "libbase",
+        "libutils",
+        "rockchip.hardware.power-V1-ndk",
+        "android.hardware.power-V4-ndk",
+    ],
+    static_libs: [
+        "libgtest",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-DAS_EXTENSION",
+    ],
+}
