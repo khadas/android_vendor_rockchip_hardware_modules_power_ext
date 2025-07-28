@@ -1,0 +1,319 @@
+{
+    "hardware_info": [
+        {
+            "name": "cpu",
+            "description": "CPU",
+            "base_path": "/sys/devices/system/cpu/cpufreq",
+            "parser": "policy",
+            "info_min_path": "cpuinfo_min_freq",
+            "info_max_path": "cpuinfo_max_freq",
+            "min_path": "scaling_min_freq",
+            "max_path": "scaling_max_freq",
+            "governor_path": "scaling_governor"
+        },
+        {
+            "name": "gpu",
+            "description": "GPU",
+            "base_path": "/sys/class/devfreq",
+            "parser": "gpu",
+            "info_min_path": "min_freq",
+            "info_max_path": "max_freq",
+            "min_path": "min_freq",
+            "max_path": "max_freq",
+            "governor_path": "governor"
+        },
+        {
+            "name": "ufs",
+            "description": "UFS",
+            "base_path": "/sys/class/devfreq",
+            "parser": "ufs",
+            "info_min_path": "min_freq",
+            "info_max_path": "max_freq",
+            "min_path": "min_freq",
+            "max_path": "max_freq",
+            "governor_path": "governor"
+        },
+        {
+            "name": "vop",
+            "description": "VOP",
+            "base_path": "/sys/class/devfreq",
+            "parser": "vop",
+            "info_min_path": "min_freq",
+            "info_max_path": "max_freq",
+            "min_path": "min_freq",
+            "max_path": "max_freq",
+            "governor_path": "governor"
+        },
+        {
+            "name": "npu",
+            "description": "NPU",
+            "base_path": "/sys/class/devfreq",
+            "parser": "npu",
+            "info_min_path": "min_freq",
+            "info_max_path": "max_freq",
+            "min_path": "min_freq",
+            "max_path": "max_freq",
+            "governor_path": "governor"
+        },
+        {
+            "name": "ddr",
+            "description": "DDR",
+            "base_path": "/sys/class/devfreq",
+            "parser": "dmc",
+            "info_min_path": "min_freq",
+            "info_max_path": "max_freq",
+            "min_path": "min_freq",
+            "max_path": "max_freq",
+            "governor_path": "system_status"
+        }
+    ],
+    "profiles": [
+        {
+            "name": "cpu_base_highest",
+            "description": "Basic CPU adjuster, all cores highest frequency",
+            "nodes": [
+                {
+                    "name": "cpu_freq_all_max",
+                    "alias": "cpu",
+                    "index": "all",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        },
+        {
+            "name": "cpu_base_lowest",
+            "description": "Basic CPU adjuster, all cores lowest frequency",
+            "nodes": [
+                {
+                    "name": "cpu_freq_all_min",
+                    "alias": "cpu",
+                    "index": "all",
+                    "path_alias": ["min_path", "max_path"],
+                    "value": "min"
+                }
+            ]
+        },
+        {
+            "name": "gpu_base_highest",
+            "description": "Basic GPU adjuster, highest frequency",
+            "nodes": [
+                {
+                    "name": "gpu_freq_max",
+                    "alias": "gpu",
+                    "index": "all",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        },
+        {
+            "name": "gpu_base_lowest",
+            "description": "Basic GPU adjuster, lowest frequency",
+            "nodes": [
+                {
+                    "name": "gpu_freq_min",
+                    "alias": "gpu",
+                    "index": "all",
+                    "path_alias": ["min_path", "max_path"],
+                    "value": "min"
+                }
+            ]
+        },
+        {
+            "name": "ufs_base_highest",
+            "description": "Basic UFS adjuster, highest frequency",
+            "nodes": [
+                {
+                    "name": "ufs_freq_max",
+                    "alias": "ufs",
+                    "index": "all",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        },
+        {
+            "name": "ufs_base_lowest",
+            "description": "Basic UFS adjuster, lowest frequency",
+            "nodes": [
+                {
+                    "name": "ufs_freq_min",
+                    "alias": "ufs",
+                    "index": "all",
+                    "path_alias": ["min_path", "max_path"],
+                    "value": "min"
+                }
+            ]
+        },
+        {
+            "name": "vop_base_highest",
+            "description": "Basic VOP adjuster, highest frequency",
+            "nodes": [
+                {
+                    "name": "vop_freq_max",
+                    "alias": "vop",
+                    "index": "all",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        },
+        {
+            "name": "vop_base_lowest",
+            "description": "Basic VOP adjuster, lowest frequency",
+            "nodes": [
+                {
+                    "name": "vop_freq_min",
+                    "alias": "vop",
+                    "index": "all",
+                    "path_alias": ["min_path", "max_path"],
+                    "value": "min"
+                }
+            ]
+        },
+        {
+            "name": "npu_base_highest",
+            "description": "Basic NPU adjuster, highest frequency",
+            "nodes": [
+                {
+                    "name": "npu_freq_max",
+                    "alias": "npu",
+                    "index": "all",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        },
+        {
+            "name": "npu_base_lowest",
+            "description": "Basic NPU adjuster, lowest frequency",
+            "nodes": [
+                {
+                    "name": "npu_freq_min",
+                    "alias": "npu",
+                    "index": "all",
+                    "path_alias": ["min_path", "max_path"],
+                    "value": "min"
+                }
+            ]
+        },
+        {
+            "name": "ddr_base_highest",
+            "description": "Basic DDR adjuster, highest frequency",
+            "nodes": [
+                {
+                    "name": "ddr_freq_max",
+                    "alias": "ddr",
+                    "index": "all",
+                    "path_alias": ["max_path", "min_path"],
+                    "value": "max"
+                }
+            ]
+        },
+        {
+            "name": "ddr_base_lowest",
+            "description": "Basic DDR adjuster, lowest frequency",
+            "nodes": [
+                {
+                    "name": "ddr_freq_min",
+                    "alias": "ddr",
+                    "index": "all",
+                    "path_alias": ["min_path", "max_path"],
+                    "value": "min"
+                }
+            ]
+        },
+        {
+            "name": "gpu_gov_performance",
+            "description": "Basic GPU governor adjuster",
+            "nodes": [
+                {
+                    "name": "gpu_gov",
+                    "alias": "gpu",
+                    "index": "all",
+                    "path_alias": ["governor_path"],
+                    "value": "performance"
+                }
+            ]
+        },
+        {
+            "name": "gpu_gov_powersave",
+            "description": "Basic GPU governor adjuster",
+            "nodes": [
+                {
+                    "name": "gpu_gov",
+                    "alias": "gpu",
+                    "index": "all",
+                    "path_alias": ["governor_path"],
+                    "value": "powersave"
+                }
+            ]
+        },
+        {
+            "name": "gpu_gov_balance",
+            "description": "Basic GPU governor adjuster",
+            "nodes": [
+                {
+                    "name": "gpu_gov",
+                    "alias": "gpu",
+                    "index": "all",
+                    "path_alias": ["governor_path"],
+                    "value": "balance"
+                }
+            ]
+        },
+        {
+            "name": "gpu_gov_user",
+            "description": "Basic GPU governor adjuster",
+            "nodes": [
+                {
+                    "name": "gpu_gov",
+                    "alias": "gpu",
+                    "index": "all",
+                    "path_alias": ["governor_path"],
+                    "value": "user"
+                }
+            ]
+        },
+        {
+            "name": "benchmark",
+            "description": "Benchmark profile",
+            "alias": [
+                "cpu_base_highest",
+                "gpu_base_highest",
+                "ufs_base_highest",
+                "vop_base_highest",
+                "npu_base_highest",
+                "ddr_base_highest"
+            ]
+        },
+        {
+            "name": "gaming",
+            "description": "Gaming profile",
+            "alias": [
+                "cpu_base_highest",
+                "gpu_base_highest",
+                "ufs_base_highest",
+                "vop_base_highest",
+                "ddr_base_highest"
+            ]
+        },
+        {
+            "name": "app_lunch",
+            "description": "App lunch profile",
+            "alias": [
+                "gaming"
+            ]
+        },
+        {
+            "name": "touch_boost",
+            "description": "Touch boost profile",
+            "alias": [
+                "cpu_base_highest",
+                "gpu_freq_max",
+                "vop_freq_max"
+            ]
+        }
+    ]
+}
