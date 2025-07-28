@@ -22,6 +22,7 @@ cc_library_static {
 cc_binary {
     name: "rockchip.hardware.power.service",
     vendor: true,
+    relative_install_path: "hw",
     init_rc: ["rockchip.hardware.power.service.rc"],
     vintf_fragments: ["rockchip.hardware.power.service.xml"],
     srcs: [

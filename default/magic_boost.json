@@ -289,7 +289,7 @@
             ]
         },
         {
-            "name": "gaming",
+            "name": "game",
             "description": "Gaming profile",
             "alias": [
                 "cpu_base_highest",
@@ -303,7 +303,7 @@
             "name": "app_lunch",
             "description": "App lunch profile",
             "alias": [
-                "gaming"
+                "game"
             ]
         },
         {

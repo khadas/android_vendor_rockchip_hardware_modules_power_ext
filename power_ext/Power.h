@@ -5,7 +5,7 @@
 #pragma once
 
 #include <aidl/android/hardware/power/BnPower.h>
-#include <string>
+#include <MagicBoostManager.h>
 
 namespace aidl {
 namespace android {
@@ -14,10 +14,11 @@ namespace power {
 namespace impl {
 namespace rockchip {
 
-using aidl::android::hardware::power::Boost;
+using ::rockchip::power::MagicBoostManager;
 
 class Power : public BnPower {
-  public:
+public:
+    explicit Power(MagicBoostManager* manager);
     ndk::ScopedAStatus setMode(Mode type, bool enabled) override;
     ndk::ScopedAStatus isModeSupported(Mode type, bool* _aidl_return) override;
     ndk::ScopedAStatus setBoost(Boost type, int32_t durationMs) override;
@@ -29,7 +30,8 @@ class Power : public BnPower {
     ndk::ScopedAStatus getHintSessionPreferredRate(int64_t* outNanoseconds) override;
     binder_status_t dump(int fd, const char **args, unsigned int numArgs) override;
 
-  private:
+private:
+    MagicBoostManager* mManager;
     int64_t _boost_support_int = -1;
     int64_t _mode_support_int = -1;
     int8_t _boot_complete = -1;

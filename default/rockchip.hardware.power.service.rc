@@ -1,4 +1,4 @@
-service rockchip.hardware.power.service /vendor/bin/rockchip.hardware.power.service
+service rockchip.hardware.power.service /vendor/bin/hw/rockchip.hardware.power.service
     class hal
     user system
     group system 

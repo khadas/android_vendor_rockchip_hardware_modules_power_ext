@@ -39,6 +39,8 @@ using ndk::ScopedAStatus;
 
 #define PW_LOG_DEBUG(...) if (kDebug) ALOGD(__VA_ARGS__)
 
+Power::Power(MagicBoostManager* manager) : mManager(manager) {}
+
 void Power::initPlatform() {
 
     if (is_inited || (_boot_complete <= 0)) return;
@@ -63,65 +65,98 @@ void Power::getSupportedPlatform() {
     initPlatform();
 }
 
-ScopedAStatus Power::setMode(Mode type, bool enabled) {
-    PW_LOG_DEBUG("Power setMode: %s to: %s", toString(type).c_str(), (enabled?"on":"off"));
-    getSupportedPlatform();
+ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
+    if (!mManager) return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+
+    std::string profileName;
     switch (type) {
-        case Mode::DOUBLE_TAP_TO_WAKE:
-        break;
-        case Mode::LOW_POWER:
-        break;
-        case Mode::SUSTAINED_PERFORMANCE:
-        break;
-        case Mode::FIXED_PERFORMANCE:
-        break;
-        case Mode::VR:
-        break;
         case Mode::LAUNCH:
+            profileName = "app_lunch";
         break;
         case Mode::EXPENSIVE_RENDERING:
+            profileName = "expensive_rendering";
         break;
         case Mode::INTERACTIVE:
+            profileName = "interactive";
         break;
         case Mode::DEVICE_IDLE:
+            profileName = "device_idle";
         break;
         case Mode::DISPLAY_INACTIVE:
+            profileName = "display_inactive";
         break;
         case Mode::AUDIO_STREAMING_LOW_LATENCY:
+            profileName = "audio_streaming_low_latency";
         break;
         case Mode::CAMERA_STREAMING_SECURE:
+            profileName = "camera_streaming_secure";
         break;
         case Mode::CAMERA_STREAMING_LOW:
+            profileName = "camera_streaming_low";
         break;
         case Mode::CAMERA_STREAMING_MID:
+            profileName = "camera_streaming_mid";
         break;
         case Mode::CAMERA_STREAMING_HIGH:
+            profileName = "camera_streaming_high";
         break;
         case Mode::GAME:
+            profileName = "game";
         break;
         case Mode::GAME_LOADING:
+            profileName = "game_loading";
         break;
         default:
-        break;
+            return ndk::ScopedAStatus::ok(); // Ignore unsupported modes
     }
-    return ScopedAStatus::ok();
+
+    ::rockchip::power::Profile profile;
+    if (mManager->getProfile(profileName, profile)) {
+        if (enabled) {
+            profile.acquire(0); // Acquire indefinitely for modes
+        } else {
+            profile.release();
+        }
+    } else {
+        ALOGW("Profile %s not found", profileName.c_str());
+    }
+    return ndk::ScopedAStatus::ok();
 }
 
-ScopedAStatus Power::setBoost(Boost type, int32_t durationMs) {
-    PW_LOG_DEBUG("Power setBoost: %s, duration: %d", toString(type).c_str(), durationMs);
-    getSupportedPlatform();
+ndk::ScopedAStatus Power::setBoost(Boost type, int32_t durationMs) {
+    if (!mManager) return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+
+    std::string profileName;
     switch (type) {
-        // Touch screen
         case Boost::INTERACTION:
-        case Boost::DISPLAY_UPDATE_IMMINENT:
-        case Boost::ML_ACC:
-        case Boost::AUDIO_LAUNCH:
-        case Boost::CAMERA_LAUNCH:
-        case Boost::CAMERA_SHOT:
-        default:
+            profileName = "interaction";
         break;
+        case Boost::DISPLAY_UPDATE_IMMINENT:
+            profileName = "display_update_imminent";
+        break;
+        case Boost::ML_ACC:
+            profileName = "ml_acc";
+        break;
+        case Boost::AUDIO_LAUNCH:
+            profileName = "audio_launch";
+        break;
+        case Boost::CAMERA_LAUNCH:
+            profileName = "camera_launch";
+        break;
+        case Boost::CAMERA_SHOT:
+            profileName = "camera_shot";
+        break;
+        default:
+            return ndk::ScopedAStatus::ok(); // Ignore unsupported boosts
     }
-    return ScopedAStatus::ok();
+
+    ::rockchip::power::Profile profile;
+    if (mManager->getProfile(profileName, profile)) {
+        profile.acquire(durationMs);
+    } else {
+        ALOGW("Profile %s not found", profileName.c_str());
+    }
+    return ndk::ScopedAStatus::ok();
 }
 
 /**
@@ -248,13 +283,36 @@ ScopedAStatus Power::getHintSessionPreferredRate(int64_t* outNanoseconds) {
     return ScopedAStatus::ok();
 }
 
-binder_status_t Power::dump(int fd, const char **args, uint32_t argc) {
-    kDebug = (argc == 1) && (std::string(args[0]) == "debug");
+binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
+    std::string result;
+    bool debugRequested = false;
 
-    ::android::base::WriteStringToFd("Power aidl dump:\n", fd);
-    ::android::base::WriteStringToFd(::android::base::StringPrintf("Version: %s\n", VERSION), fd);
-    ::android::base::WriteStringToFd(::android::base::StringPrintf("DEBUG: %s\n", (kDebug?"ON":"OFF")), fd);
+    for (uint32_t i = 0; i < numArgs; i++) {
+        if (strcmp(args[i], "debug") == 0) {
+            debugRequested = true;
+            break;
+        }
+    }
+    
+    result += "---------- Standard Power HAL State ----------\n";
+    result += "Hint Sessions: " + std::to_string(mPowerHintSessions.size()) + "\n";
+    result += "------------------------------------------\n\n";
 
+    if (mManager) {
+        mManager->setDebug(debugRequested);
+        // Let the MagicBoost extension handle the detailed dump,
+        // but we can report the debug status change.
+        if (debugRequested) {
+            result += "Debug mode for MagicBoost extension has been ENABLED.\n\n";
+        } else {
+            result += "Debug mode for MagicBoost extension has been DISABLED.\n\n";
+        }
+        mManager->dump(result);
+    } else {
+        result += "MagicBoostManager is not available.\n";
+    }
+
+    write(fd, result.c_str(), result.length());
     return STATUS_OK;
 }
 

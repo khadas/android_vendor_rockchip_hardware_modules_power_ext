@@ -14,9 +14,14 @@ cc_binary {
         "libbase",
         "libcutils",
         "liblog",
+        "libjsoncpp",
         "libbinder_ndk",
         "android.hardware.power-V4-ndk",
         "rockchip.hardware.power-V1-ndk",
+    ],
+    static_libs: [
+        "rockchip.hardware.power-impl",
+        "libmagicboost_manager",
     ],
     srcs: [
         "main.cpp",
