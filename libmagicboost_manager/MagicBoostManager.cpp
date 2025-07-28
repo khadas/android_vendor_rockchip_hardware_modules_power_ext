@@ -439,5 +439,37 @@ std::vector<std::string> MagicBoostManager::getAvailableProfiles() {
     return profileNames;
 }
 
+void MagicBoostManager::dump(std::string& result) {
+    std::stringstream ss;
+    ss << "---------- MagicBoost Manager State ----------" << std::endl;
+    
+    ss << "\n[Initialized]: " << (mInitialized ? "Yes" : "No") << std::endl;
+    ss << "[Debug Mode]: " << (mDebugEnabled ? "On" : "Off") << std::endl;
+
+    ss << "\n---------- Discovered Clusters (" << mClusters.size() << ") ----------" << std::endl;
+    for (const auto& cluster_ptr : mClusters) {
+        ss << "  - " << cluster_ptr->toString() << std::endl;
+        std::lock_guard<std::mutex> lock(cluster_ptr->mMutex);
+        if (!cluster_ptr->mPathControls.empty()) {
+            ss << "    [Active Locks]:" << std::endl;
+            for (const auto& pair : cluster_ptr->mPathControls) {
+                auto release_time = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    pair.second.releaseTime - std::chrono::steady_clock::now()
+                ).count();
+                ss << "      - Path: " << pair.first << std::endl;
+                ss << "        Original Value: '" << pair.second.originalValue << "'" << std::endl;
+                ss << "        Time Left (ms): " << (release_time > 0 ? std::to_string(release_time) : "0") << std::endl;
+            }
+        }
+    }
+
+    ss << "\n---------- Available Profiles (" << mProfiles.size() << ") ----------" << std::endl;
+    for (const auto& pair : mProfiles) {
+        ss << "  - " << pair.second.toString() << std::endl;
+    }
+
+    result = ss.str();
+}
+
 } // namespace power
 } // namespace rockchip

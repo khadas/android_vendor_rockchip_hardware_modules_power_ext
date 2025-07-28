@@ -26,6 +26,9 @@ public:
     ndk::ScopedAStatus release(const std::string& in_profileName) override;
     ndk::ScopedAStatus close() override;
 
+    // Dump session state
+    void dump(std::string& result);
+
     // Method for MagicBoost to access its manager
     ::rockchip::power::MagicBoostManager* getManager();
 

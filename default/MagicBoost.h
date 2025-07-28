@@ -34,6 +34,9 @@ public:
     void removeSession(const AIBinder* who);
     ::rockchip::power::MagicBoostManager* getManager() { return mManager.get(); }
 
+    // Dump
+    binder_status_t dump(int fd, const char** args, uint32_t numArgs) override;
+
 private:
     std::unique_ptr<::rockchip::power::MagicBoostManager> mManager;
     std::mutex mSessionMutex;

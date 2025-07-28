@@ -159,6 +159,9 @@ public:
     // Public method for profiles to notify the timer thread
     void notifyTimer();
 
+    // Dump state for debugging
+    void dump(std::string& result);
+
 private:
     void loadConfig(const std::string& configPath);
     void parseHardwareInfo(const Json::Value& hardwareInfo);

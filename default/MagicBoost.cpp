@@ -7,6 +7,8 @@
 
 #include <android-base/logging.h>
 #include <android/binder_ibinder.h> // For AIBinder_getCallingPid
+#include <utils/String16.h>
+#include <utils/Trace.h>
 
 namespace aidl {
 namespace rockchip {
@@ -17,7 +19,7 @@ namespace implementation {
 // --- MagicBoost implementation ---
 
 MagicBoost::MagicBoost() : mManager(std::make_unique<::rockchip::power::MagicBoostManager>()) {
-    mManager->setDebug(true);
+    mManager->setDebug(false);
 }
 
 MagicBoost::~MagicBoost() {}
@@ -99,6 +101,46 @@ ndk::ScopedAStatus MagicBoost::setThreadAffinity(int32_t in_tid, int32_t in_cpuM
 ndk::ScopedAStatus MagicBoost::enableBoostGlobal(bool in_enable) {
     LOG(INFO) << "MagicBoost::enableBoostGlobal";
     return ndk::ScopedAStatus::ok();
+}
+
+binder_status_t MagicBoost::dump(int fd, const char** args, uint32_t numArgs) {
+    std::string result;
+    bool debugRequested = false;
+
+    for (uint32_t i = 0; i < numArgs; i++) {
+        if (strcmp(args[i], "debug") == 0) {
+            debugRequested = true;
+            break;
+        }
+    }
+
+    if (mManager) {
+        mManager->setDebug(debugRequested);
+        if (debugRequested) {
+            result += "Debug mode has been ENABLED.\n\n";
+        } else {
+            result += "Debug mode has been DISABLED.\n\n";
+        }
+        mManager->dump(result);
+    } else {
+        result = "MagicBoostManager is not initialized.\n";
+    }
+
+    result += "\n---------- Active Sessions (" + std::to_string(mSessions.size()) + ") ----------\n";
+    if (mSessions.empty()) {
+        result += "  No active sessions.\n";
+    } else {
+        std::lock_guard<std::mutex> lock(mSessionMutex);
+        for (const auto& pair : mSessions) {
+            std::string session_dump;
+            pair.second->dump(session_dump);
+            result += session_dump;
+        }
+    }
+
+    // Write the final string to the file descriptor
+    write(fd, result.c_str(), result.length());
+    return STATUS_OK;
 }
 
 }  // namespace implementation

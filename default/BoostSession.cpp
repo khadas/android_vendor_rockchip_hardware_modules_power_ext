@@ -3,6 +3,7 @@
 #include <android-base/logging.h>
 #include <algorithm>
 #include <android/binder_ibinder.h>
+#include <sstream>
 
 namespace aidl {
 namespace rockchip {
@@ -89,6 +90,22 @@ ndk::ScopedAStatus BoostSession::close() {
     }
     mAcquiredProfiles.clear();
     return ndk::ScopedAStatus::ok();
+}
+
+void BoostSession::dump(std::string& result) {
+    std::stringstream ss;
+    ss << "  Session (PID=" << mTag.pid << ", TID=" << mTag.tid << ", Tag='" << mTag.tag << "'):" << std::endl;
+    
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (mAcquiredProfiles.empty()) {
+        ss << "    - No profiles currently acquired." << std::endl;
+    } else {
+        ss << "    [Acquired Profiles]:" << std::endl;
+        for (const auto& profile : mAcquiredProfiles) {
+            ss << "      - " << profile.getName() << std::endl;
+        }
+    }
+    result = ss.str();
 }
 
 }  // namespace implementation
