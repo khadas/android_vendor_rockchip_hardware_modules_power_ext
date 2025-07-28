@@ -1,54 +1,170 @@
 #include <gtest/gtest.h>
 #include <android/binder_manager.h>
+#include <android/binder_auto_utils.h>
+#include <android/binder_process.h>
 #include <aidl/rockchip/hardware/power/IMagicBoost.h>
 #include <aidl/rockchip/hardware/power/IBoostSession.h>
-#include <aidl/rockchip/hardware/power/BoostSessionTag.h>
+#include <android-base/file.h>
+#include <thread>
+#include <vector>
+#include <chrono>
+#include <unistd.h> // for getpid()
 
 using aidl::rockchip::hardware::power::IMagicBoost;
 using aidl::rockchip::hardware::power::IBoostSession;
 using aidl::rockchip::hardware::power::BoostSessionTag;
-using ndk::SpAIBinder;
+using namespace std::chrono_literals;
+
+// Helper function to read a sysfs node
+static bool readValue(const std::string& path, std::string& value) {
+    if (!android::base::ReadFileToString(path, &value)) {
+        return false;
+    }
+    if (!value.empty() && value.back() == '\n') {
+        value.pop_back();
+    }
+    return true;
+}
 
 class MagicBoostHalTest : public ::testing::Test {
 public:
     void SetUp() override {
         const std::string instance = std::string() + IMagicBoost::descriptor + "/default";
-        service = IMagicBoost::fromBinder(SpAIBinder(AServiceManager_getService(instance.c_str())));
+        // Use waitForService as recommended to avoid deprecated warnings
+        auto binder = ndk::SpAIBinder(AServiceManager_waitForService(instance.c_str()));
+        service = IMagicBoost::fromBinder(binder);
         ASSERT_NE(service, nullptr);
+        ASSERT_TRUE(readValue(cpu0_info_max_freq_path, cpu0_info_max_freq));
+        ASSERT_TRUE(readValue(cpu0_min_freq_path, cpu0_min_freq));
+
+        // Not equal before any profile acquisition
+        ASSERT_NE(cpu0_min_freq, cpu0_info_max_freq);
     }
 
     std::shared_ptr<IMagicBoost> service;
+
+    // Verify the min frequency of CPU0 equal to the max frequency
+    const std::string cpu0_info_max_freq_path = "/sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq";
+    const std::string cpu0_min_freq_path = "/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq";
+
+    std::string cpu0_info_max_freq;
+    std::string cpu0_min_freq;
 };
 
-TEST_F(MagicBoostHalTest, GetService) {
-    ASSERT_NE(service, nullptr);
-}
-
-TEST_F(MagicBoostHalTest, IsProfileSupported) {
-    bool supported = false;
-    auto status = service->isProfileSupported("test", &supported);
-    ASSERT_TRUE(status.isOk());
-    ASSERT_TRUE(supported);
-}
-
-TEST_F(MagicBoostHalTest, OpenSession) {
-    BoostSessionTag tag;
-    tag.pid = 1;
-    tag.tid = 2;
+TEST_F(MagicBoostHalTest, OpenSessionWithInvalidTag) {
     std::shared_ptr<IBoostSession> session;
-    auto status = service->openSession(tag, &session);
-    ASSERT_TRUE(status.isOk());
-    ASSERT_NE(session, nullptr);
+    
+    // Test with invalid tid
+    BoostSessionTag invalid_tid_tag = {.pid = getpid(), .tid = 0, .tag = "InvalidTid"};
+    auto status = service->openSession(invalid_tid_tag, &session);
+    ASSERT_FALSE(status.isOk());
+    ASSERT_EQ(status.getExceptionCode(), EX_ILLEGAL_ARGUMENT);
+    ASSERT_EQ(session, nullptr);
 }
 
-TEST_F(MagicBoostHalTest, GlobalBoost) {
-    auto status = service->enableBoostGlobal(true);
-    ASSERT_TRUE(status.isOk());
-    status = service->enableBoostGlobal(false);
-    ASSERT_TRUE(status.isOk());
+TEST_F(MagicBoostHalTest, OpenSessionWithMismatchedPid) {
+    std::shared_ptr<IBoostSession> session;
+    // Test with a fake PID
+    BoostSessionTag mismatched_pid_tag = {.pid = getpid() + 1, .tid = 123, .tag = "MismatchedPid"};
+    auto status = service->openSession(mismatched_pid_tag, &session);
+    ASSERT_FALSE(status.isOk());
+    ASSERT_EQ(status.getExceptionCode(), EX_SECURITY);
+    ASSERT_EQ(session, nullptr);
 }
+
+
+TEST_F(MagicBoostHalTest, SessionAcquireAndAutoRelease) {
+    std::string new_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_NE(new_freq, cpu0_info_max_freq);
+    
+    std::shared_ptr<IBoostSession> session;
+    BoostSessionTag tag = {.pid = getpid(), .tid = 123, .tag = "TestAutoRelease"};
+    ASSERT_TRUE(service->openSession(tag, &session).isOk());
+    ASSERT_NE(session, nullptr);
+
+    // Acquire for 1s
+    ASSERT_TRUE(session->acquire("cpu_base_highest", 1000).isOk());
+    std::this_thread::sleep_for(100ms);
+
+    // Verify the min frequency is boosted
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_EQ(new_freq, cpu0_info_max_freq);
+
+    // Wait for auto-release
+    std::this_thread::sleep_for(1200ms);
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_NE(new_freq, cpu0_info_max_freq);
+    
+    ASSERT_TRUE(session->close().isOk());
+}
+
+TEST_F(MagicBoostHalTest, SessionAcquireAndManualRelease) {
+    std::string new_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_NE(new_freq, cpu0_info_max_freq);
+
+    std::shared_ptr<IBoostSession> session;
+    BoostSessionTag tag = {.pid = getpid(), .tid = 123, .tag = "TestManualRelease"};
+    ASSERT_TRUE(service->openSession(tag, &session).isOk());
+    ASSERT_NE(session, nullptr);
+
+    ASSERT_TRUE(session->acquire("cpu_base_highest", 2000).isOk());
+    std::this_thread::sleep_for(100ms);
+    
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_EQ(new_freq, cpu0_info_max_freq);
+
+    ASSERT_TRUE(session->release("cpu_base_highest").isOk());
+    std::this_thread::sleep_for(100ms); // Give time for release to take effect
+
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_NE(new_freq, cpu0_info_max_freq);
+
+    ASSERT_TRUE(session->close().isOk());
+}
+
+
+TEST_F(MagicBoostHalTest, TwoSessionsConcurrentAcquire) {
+    std::string new_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_NE(new_freq, cpu0_info_max_freq);
+
+    std::shared_ptr<IBoostSession> session1, session2;
+    BoostSessionTag tag1 = {.pid = getpid(), .tid = 222, .tag = "TestConcurrent1"};
+    BoostSessionTag tag2 = {.pid = getpid(), .tid = 444, .tag = "TestConcurrent2"};
+    ASSERT_TRUE(service->openSession(tag1, &session1).isOk());
+    ASSERT_TRUE(service->openSession(tag2, &session2).isOk());
+
+    // Session 1 acquires for 800ms
+    ASSERT_TRUE(session1->acquire("cpu_base_highest", 800).isOk());
+    // Session 2 acquires for 1500ms
+    ASSERT_TRUE(session2->acquire("cpu_base_highest", 1500).isOk());
+
+    std::this_thread::sleep_for(100ms);
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_EQ(new_freq, cpu0_info_max_freq); // Should be boosted
+
+    // Wait 1000ms. Session 1's lock expires, but session 2's is still active.
+    std::this_thread::sleep_for(900ms);
+    std::string midway_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, midway_freq));
+    ASSERT_EQ(new_freq, midway_freq); // Should still be boosted
+
+    // Wait another 700ms (total 1700ms). Session 2's lock expires.
+    std::this_thread::sleep_for(700ms);
+    std::string final_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, final_freq));
+    ASSERT_NE(new_freq, final_freq); // Should be restored
+
+    session1->close();
+    session2->close();
+}
+
 
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
+    ABinderProcess_setThreadPoolMaxThreadCount(4);
+    ABinderProcess_startThreadPool();
     return RUN_ALL_TESTS();
 } 

@@ -5,12 +5,16 @@ cc_library_static {
         "MagicBoost.cpp",
         "BoostSession.cpp",
     ],
+    static_libs: [
+        "libmagicboost_manager",
+    ],
     export_include_dirs: ["."],
     shared_libs: [
         "libbinder_ndk",
         "libutils",
         "libbase",
         "liblog",
+        "libjsoncpp",
         "rockchip.hardware.power-V1-ndk",
     ],
 }
@@ -28,10 +32,12 @@ cc_binary {
         "libutils",
         "libbase",
         "liblog",
+        "libjsoncpp",
         "rockchip.hardware.power-V1-ndk",
     ],
     static_libs: [
         "rockchip.hardware.power-impl",
+        "libmagicboost_manager",
     ],
 }
 
@@ -41,6 +47,7 @@ cc_test {
     srcs: ["VtsHalMagicBoostTargetTest.cpp"],
     shared_libs: [
         "libbinder_ndk",
+        "libbase",
         "libutils",
         "rockchip.hardware.power-V1-ndk",
     ],

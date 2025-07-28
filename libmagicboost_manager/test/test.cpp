@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
     }
 
     Profile benchmarkProfile;
-    if(manager->getProfile("benchmark", benchmarkProfile)) {
+    if (manager->getProfile("benchmark", benchmarkProfile)) {
         std::cout << "\n[TEST] Acquiring 'benchmark' profile for 2000ms..." << std::endl;
         benchmarkProfile.acquire(2000);
         
@@ -79,6 +79,11 @@ int main(int argc, char** argv) {
         std::cout << "[TEST] 'benchmark' profile released." << std::endl;
     }
 
+    Profile lowestPowerProfile;
+    if (manager->getProfile("lowest_power", lowestPowerProfile)) {
+        std::cout << "\n[TEST] Acquiring 'lowest_power' profile for 2000ms..." << std::endl;
+        lowestPowerProfile.acquire(2000);
+    }
 
     std::cout << "\n--- Test Finished ---" << std::endl;
     std::cout << "Please check system nodes (e.g., cpu scaling_min_freq) to verify state changes." << std::endl;

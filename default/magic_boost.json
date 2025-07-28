@@ -314,6 +314,18 @@
                 "gpu_freq_max",
                 "vop_freq_max"
             ]
+        },
+        {
+            "name": "lowest_power",
+            "description": "Lowest power profile",
+            "alias": [
+                "cpu_base_lowest",
+                "gpu_base_lowest",
+                "ufs_base_lowest",
+                "vop_base_lowest",
+                "npu_base_lowest",
+                "ddr_base_lowest"
+            ]
         }
     ]
 }

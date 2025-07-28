@@ -156,6 +156,9 @@ public:
     // Internal method for profile to find clusters
     void findClustersByAlias(const std::string& alias, const std::string& index, std::vector<Cluster*>& clusters);
 
+    // Public method for profiles to notify the timer thread
+    void notifyTimer();
+
 private:
     void loadConfig(const std::string& configPath);
     void parseHardwareInfo(const Json::Value& hardwareInfo);

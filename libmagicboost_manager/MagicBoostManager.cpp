@@ -167,6 +167,9 @@ void Profile::acquire(int durationMs) {
             }
         }
     }
+
+    // After successfully acquiring, notify the timer thread to re-evaluate wakeup time
+    mManager->notifyTimer();
 }
 
 void Profile::release() {
@@ -379,9 +382,14 @@ bool MagicBoostManager::isProfileSupport(const std::string& profileName) {
     return mProfiles.count(profileName) > 0;
 }
 
+void MagicBoostManager::notifyTimer() {
+    std::lock_guard<std::mutex> lock(mTimerMutex);
+    mCondition.notify_one();
+}
+
 void MagicBoostManager::timerLoop() {
     std::unique_lock<std::mutex> lock(mTimerMutex);
-    while (!mStopTimer) {
+    while (true) {
         mNextWakeup = std::chrono::steady_clock::time_point::max();
         auto now = std::chrono::steady_clock::now();
 
@@ -390,6 +398,10 @@ void MagicBoostManager::timerLoop() {
             for (auto it = cluster_ptr->mPathControls.begin(); it != cluster_ptr->mPathControls.end(); ) {
                 if (now >= it->second.releaseTime) {
                     if (!it->second.originalValue.empty()) {
+                       if (mDebugEnabled) {
+                           LOG(INFO) << "[DEBUG] Timeout expired. Restoring " << it->first 
+                                     << " to original value '" << it->second.originalValue << "'";
+                       }
                        writeValueToFile(it->first, it->second.originalValue);
                     }
                     it = cluster_ptr->mPathControls.erase(it);
@@ -402,10 +414,17 @@ void MagicBoostManager::timerLoop() {
             }
         }
 
+        // Check the stop condition before waiting
+        if (mStopTimer) {
+            break;
+        }
+
         if (mNextWakeup != std::chrono::steady_clock::time_point::max()) {
-            mCondition.wait_until(lock, mNextWakeup, [this] { return mStopTimer; });
+            // Wait until the next wakeup time OR until notified by acquire()
+            mCondition.wait_until(lock, mNextWakeup);
         } else {
-            mCondition.wait(lock, [this] { return mStopTimer; });
+            // Wait indefinitely until notified by the next acquire() call
+            mCondition.wait(lock);
         }
     }
 }

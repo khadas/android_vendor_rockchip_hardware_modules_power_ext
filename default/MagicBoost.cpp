@@ -1,7 +1,12 @@
 #include "MagicBoost.h"
 #include "BoostSession.h"
+#include <MagicBoostManager.h> // Use the new manager library
+#include <memory>
+#include <mutex>
+#include <map>
 
 #include <android-base/logging.h>
+#include <android/binder_ibinder.h> // For AIBinder_getCallingPid
 
 namespace aidl {
 namespace rockchip {
@@ -9,10 +14,65 @@ namespace hardware {
 namespace power {
 namespace implementation {
 
+// --- MagicBoost implementation ---
+
+MagicBoost::MagicBoost() : mManager(std::make_unique<::rockchip::power::MagicBoostManager>()) {
+    mManager->setDebug(true);
+}
+
+MagicBoost::~MagicBoost() {}
+
+void MagicBoost::removeSession(const AIBinder* who) {
+    std::lock_guard<std::mutex> lock(mSessionMutex);
+    LOG(INFO) << "Removing dead session for binder: " << who;
+    mSessions.erase(const_cast<AIBinder*>(who));
+}
+
 ndk::ScopedAStatus MagicBoost::openSession(const BoostSessionTag& in_tag,
                                            std::shared_ptr<IBoostSession>* _aidl_return) {
-    LOG(INFO) << "MagicBoost::openSession";
-    *_aidl_return = ndk::SharedRefBase::make<BoostSession>();
+    const pid_t callingPid = AIBinder_getCallingPid();
+    LOG(INFO) << "MagicBoost::openSession for tag (pid=" << in_tag.pid << ", tid=" << in_tag.tid << ", tag=" << in_tag.tag 
+              << ") from calling PID: " << callingPid;
+    
+    // Security checks
+    if (in_tag.pid != callingPid) { 
+        LOG(ERROR) << "PID mismatch: provided pid=" << in_tag.pid << ", but caller pid=" << callingPid;
+        *_aidl_return = nullptr;
+        return ndk::ScopedAStatus::fromExceptionCode(EX_SECURITY); 
+    }
+    if (in_tag.tid <= 0) { 
+        LOG(ERROR) << "Invalid BoostSessionTag: tid must be positive.";
+        *_aidl_return = nullptr;
+        return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT); 
+    }
+
+    auto session = ndk::SharedRefBase::make<BoostSession>(this, in_tag);
+    session->linkToDeath();
+    
+    AIBinder* binder = session->asBinder().get();
+    std::lock_guard<std::mutex> lock(mSessionMutex);
+    mSessions[binder] = session;
+
+    *_aidl_return = session;
+    return ndk::ScopedAStatus::ok();
+}
+
+ndk::ScopedAStatus MagicBoost::getAvailableProfiles(std::vector<BoostProfile>* _aidl_return) {
+    if (mManager) {
+        auto profileNames = mManager->getAvailableProfiles();
+        for (const auto& name : profileNames) {
+            _aidl_return->push_back({.name = name});
+        }
+    }
+    return ndk::ScopedAStatus::ok();
+}
+
+ndk::ScopedAStatus MagicBoost::isProfileSupported(const std::string& in_profileName, bool* _aidl_return) {
+    if (mManager) {
+        *_aidl_return = mManager->isProfileSupport(in_profileName);
+    } else {
+        *_aidl_return = false;
+    }
     return ndk::ScopedAStatus::ok();
 }
 
@@ -23,17 +83,6 @@ ndk::ScopedAStatus MagicBoost::registerBoostConfig(const BoostConfig& in_config)
 
 ndk::ScopedAStatus MagicBoost::unregisterBoostConfig(const std::string& in_configName) {
     LOG(INFO) << "MagicBoost::unregisterBoostConfig";
-    return ndk::ScopedAStatus::ok();
-}
-
-ndk::ScopedAStatus MagicBoost::getAvailableProfiles(std::vector<BoostProfile>* _aidl_return) {
-    LOG(INFO) << "MagicBoost::getAvailableProfiles";
-    return ndk::ScopedAStatus::ok();
-}
-
-ndk::ScopedAStatus MagicBoost::isProfileSupported(const std::string& in_profileName, bool* _aidl_return) {
-    LOG(INFO) << "MagicBoost::isProfileSupported";
-    *_aidl_return = true;
     return ndk::ScopedAStatus::ok();
 }
 

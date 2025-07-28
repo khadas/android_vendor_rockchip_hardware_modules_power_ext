@@ -1,6 +1,11 @@
 #pragma once
 
 #include <aidl/rockchip/hardware/power/BnMagicBoost.h>
+#include <MagicBoostManager.h>
+#include <mutex>
+#include <map>
+#include <memory>
+#include <android/binder_ibinder.h>
 
 namespace aidl {
 namespace rockchip {
@@ -8,8 +13,13 @@ namespace hardware {
 namespace power {
 namespace implementation {
 
+class BoostSession;
+
 class MagicBoost : public BnMagicBoost {
 public:
+    MagicBoost();
+    ~MagicBoost() override;
+    
     ndk::ScopedAStatus openSession(const BoostSessionTag& in_tag,
                                    std::shared_ptr<IBoostSession>* _aidl_return) override;
     ndk::ScopedAStatus registerBoostConfig(const BoostConfig& in_config) override;
@@ -19,6 +29,15 @@ public:
     ndk::ScopedAStatus boostProcess(int32_t in_pid, int32_t in_durationMs) override;
     ndk::ScopedAStatus setThreadAffinity(int32_t in_tid, int32_t in_cpuMask) override;
     ndk::ScopedAStatus enableBoostGlobal(bool in_enable) override;
+    
+    // Method for session to remove itself upon death
+    void removeSession(const AIBinder* who);
+    ::rockchip::power::MagicBoostManager* getManager() { return mManager.get(); }
+
+private:
+    std::unique_ptr<::rockchip::power::MagicBoostManager> mManager;
+    std::mutex mSessionMutex;
+    std::map<AIBinder*, std::shared_ptr<BoostSession>> mSessions;
 };
 
 }  // namespace implementation
