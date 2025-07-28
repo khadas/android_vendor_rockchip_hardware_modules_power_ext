@@ -15,16 +15,31 @@ int main(int argc, char** argv) {
 
     auto config = std::make_unique<rockchip::power::MagicBoostConfig>(configPath);
 
-    std::vector<std::string> profiles = config->getAvailableProfiles();
+    // --- Print Clusters ---
+    std::cout << "\n[INFO] Discovered Clusters:" << std::endl;
+    const auto& clusters = config->getClusters();
+    if (clusters.empty()) {
+        std::cout << "  No clusters found." << std::endl;
+    } else {
+        for (const auto& cluster : clusters) {
+            std::cout << "  - " << cluster.toString() << std::endl;
+        }
+    }
 
+    // --- Print Profiles ---
+    std::cout << "\n[INFO] Available Profiles:" << std::endl;
+    const auto& profiles = config->getProfiles();
     if (profiles.empty()) {
         std::cerr << "[FAIL] No profiles found. Initialization might have failed." << std::endl;
         return 1;
     }
 
-    std::cout << "\n[INFO] Available Profiles:" << std::endl;
-    for (const auto& name : profiles) {
-        std::cout << "- " << name << std::endl;
+    for (const auto& pair : profiles) {
+        const auto& profile = pair.second;
+        std::cout << "  - " << profile.toString() << std::endl;
+        for (const auto& node : profile.getNodes()) {
+            std::cout << "    - " << node.toString() << std::endl;
+        }
     }
 
     // --- Verification ---

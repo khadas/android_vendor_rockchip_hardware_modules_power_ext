@@ -9,90 +9,108 @@
 namespace rockchip {
 namespace power {
 
+class MagicBoostConfig; // Forward declaration
+
 /**
- * @struct Cluster
+ * @class Cluster
  * @brief Holds information about a hardware cluster (e.g., a CPU core cluster).
- *
- * This struct is designed to be extensible for future hardware attributes.
  */
-struct Cluster {
-    std::string name;       ///< The name of the cluster, e.g., "policy0".
-    std::string type;       ///< The type of hardware, e.g., "cpu".
-    std::string basePath;   ///< The base sysfs path, e.g., "/sys/devices/system/cpu/cpufreq/policy0".
+class Cluster {
+public:
+    const std::string& getName() const { return mName; }
+    const std::string& getType() const { return mType; }
+    const std::string& getBasePath() const { return mBasePath; }
+    const std::map<std::string, std::string>& getPaths() const { return mPaths; }
+    long getMinFreq() const { return mMinFreq; }
+    long getMaxFreq() const { return mMaxFreq; }
 
-    ///< A map storing path aliases to their full sysfs paths for extensibility.
-    std::map<std::string, std::string> paths;
+    std::string toString() const;
 
-    ///< Hardware information read from sysfs, e.g., min/max frequencies.
-    long minFreq = -1;
-    long maxFreq = -1;
+private:
+    friend class MagicBoostConfig; // Allow MagicBoostConfig to populate private members
+    std::string mName;
+    std::string mType;
+    std::string mBasePath;
+    std::map<std::string, std::string> mPaths;
+    long mMinFreq = -1;
+    long mMaxFreq = -1;
 };
 
 /**
- * @struct Node
+ * @class Node
  * @brief Represents a specific action node within a profile.
  */
-struct Node {
-    std::string name;
-    std::string alias;      ///< Alias for the hardware type, e.g., "cpu", "gpu".
-    std::string index;      ///< The index of the cluster, "all" or a numeric string.
-    std::vector<std::string> path_alias; ///< Path aliases, e.g., "min_path", "max_path".
-    std::string value;      ///< The value to write, "min", "max", or a specific value.
+class Node {
+public:
+    const std::string& getName() const { return mName; }
+    const std::string& getAlias() const { return mAlias; }
+    const std::string& getIndex() const { return mIndex; }
+    const std::vector<std::string>& getPathAlias() const { return mPathAlias; }
+    const std::string& getValue() const { return mValue; }
+
+    std::string toString() const;
+
+private:
+    friend class MagicBoostConfig;
+    std::string mName;
+    std::string mAlias;
+    std::string mIndex;
+    std::vector<std::string> mPathAlias;
+    std::string mValue;
 };
 
 /**
- * @struct Profile
+ * @class Profile
  * @brief Represents a complete performance profile.
  */
-struct Profile {
-    std::string name;
-    std::string description;
-    std::vector<Node> nodes;
-    std::vector<std::string> alias; ///< Names of other profiles to link to.
+class Profile {
+public:
+    const std::string& getName() const { return mName; }
+    const std::string& getDescription() const { return mDescription; }
+    const std::vector<Node>& getNodes() const { return mNodes; }
+    const std::vector<std::string>& getAlias() const { return mAlias; }
+
+    std::string toString() const;
+
+private:
+    friend class MagicBoostConfig;
+    std::string mName;
+    std::string mDescription;
+    std::vector<Node> mNodes;
+    std::vector<std::string> mAlias;
 };
 
 /**
  * @class MagicBoostConfig
  * @brief Parses and manages Magic Boost configurations from a JSON file.
- *
- * This class handles loading the configuration, discovering hardware resources
- * like CPU/GPU clusters, and managing performance profiles.
- *
- * @usage
- * @code
- *   // Create an instance, optionally providing a custom config file path.
- *   auto config = std::make_unique<MagicBoostConfig>("/vendor/etc/magic_boost.json");
- *
- *   // Check if a specific profile is supported.
- *   if (config->isProfileSupport("gaming")) {
- *       // ...
- *   }
- *
- *   // Get a list of all available profiles.
- *   std::vector<std::string> profiles = config->getAvailableProfiles();
- * @endcode
  */
 class MagicBoostConfig {
 public:
-    /**
-     * @brief Constructor for MagicBoostConfig.
-     * @param configPath The path to the JSON configuration file.
-     */
     explicit MagicBoostConfig(const std::string& configPath = "/vendor/etc/magic_boost.json");
     ~MagicBoostConfig() = default;
 
-    /**
-     * @brief Gets the names of all available profiles.
-     * @return A vector of strings containing the profile names.
-     */
     std::vector<std::string> getAvailableProfiles();
+    bool isProfileSupport(const std::string& profileName);
 
     /**
-     * @brief Checks if a specific profile is supported.
-     * @param profileName The name of the profile to check.
-     * @return True if the profile is supported, false otherwise.
+     * @brief Gets all discovered hardware clusters.
+     * @return A const reference to the vector of clusters.
      */
-    bool isProfileSupport(const std::string& profileName);
+    const std::vector<Cluster>& getClusters() const { return mClusters; }
+
+    /**
+     * @brief Gets all parsed profiles.
+     * @return A const reference to the map of profiles.
+     */
+    const std::map<std::string, Profile>& getProfiles() const { return mProfiles; }
+
+    /**
+     * @brief Gets a specific profile by its name.
+     * @param name The name of the profile to find.
+     * @param profile Output parameter to store the found profile.
+     * @return True if the profile was found, false otherwise.
+     */
+    bool getProfile(const std::string& name, Profile& profile) const;
 
 private:
     void loadConfig(const std::string& configPath);
