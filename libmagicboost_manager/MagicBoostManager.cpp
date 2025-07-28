@@ -64,7 +64,29 @@ bool writeValueToFile(const std::string& path, const std::string& value) {
 // toString implementations
 std::string Cluster::toString() const {
     std::stringstream ss;
-    ss << "Cluster(name=" << mName << ", type=" << mType << ", minFreq=" << mMinFreq << ", maxFreq=" << mMaxFreq << ")";
+    ss << "Cluster(name=" << mName << ", type=" << mType 
+       << ", info_min=" << mMinFreq << ", info_max=" << mMaxFreq;
+
+    // Read and append current values for debugging in dumpsys
+    std::string currentMin = "N/A", currentMax = "N/A", currentGov = "N/A";
+    
+    auto minPathIt = mPaths.find("min_path");
+    if (minPathIt != mPaths.end()) {
+        readValueFromFile(minPathIt->second, currentMin);
+    }
+
+    auto maxPathIt = mPaths.find("max_path");
+    if (maxPathIt != mPaths.end()) {
+        readValueFromFile(maxPathIt->second, currentMax);
+    }
+
+    auto govPathIt = mPaths.find("governor_path");
+    if (govPathIt != mPaths.end()) {
+        readValueFromFile(govPathIt->second, currentGov);
+    }
+
+    ss << ", current=[min=" << currentMin << ", max=" << currentMax << ", gov='" << currentGov << "'])";
+    
     return ss.str();
 }
 

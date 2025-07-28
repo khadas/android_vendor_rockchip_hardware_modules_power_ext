@@ -307,6 +307,50 @@
             ]
         },
         {
+            "name": "expensive_rendering",
+            "description": "Expensive rendering profile",
+            "alias": [
+                "gpu_base_highest",
+                "vop_base_highest",
+                "ddr_base_highest"
+            ]
+        },
+        {
+            "name": "interactive",
+            "description": "Interactive profile",
+            "alias": [
+                "cpu_base_highest",
+                "ddr_base_highest"
+            ]
+        },
+        {
+            "name": "device_idle",
+            "description": "Device idle profile",
+            "alias": [
+                "cpu_base_lowest",
+                "gpu_base_lowest",
+                "ufs_base_lowest",
+                "vop_base_lowest",
+                "npu_base_lowest",
+                "ddr_base_lowest"
+            ]
+        },
+        {
+            "name": "display_inactive",
+            "description": "Display inactive profile",
+            "alias": [
+                "gpu_base_lowest",
+                "vop_base_lowest"
+            ]
+        },
+        {
+            "name": "game_loading",
+            "description": "Game loading profile",
+            "alias": [
+                "game"
+            ]
+        },
+        {
             "name": "touch_boost",
             "description": "Touch boost profile",
             "alias": [
@@ -325,6 +369,27 @@
                 "vop_base_lowest",
                 "npu_base_lowest",
                 "ddr_base_lowest"
+            ]
+        },{
+            "name": "interaction",
+            "description": "Interaction profile",
+            "alias": [
+                "interactive"
+            ]
+        },
+        {
+            "name": "display_update_imminent",
+            "description": "Display update imminent profile",
+            "alias": [
+                "expensive_rendering"
+            ]
+        },
+        {
+            "name": "ml_acc",
+            "description": "ML accelerator profile",
+            "alias": [
+                "gpu_base_highest",
+                "npu_base_highest"
             ]
         }
     ]
