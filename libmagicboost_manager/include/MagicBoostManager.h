@@ -1,22 +1,39 @@
-#ifndef VENDOR_ROCKCHIP_HARDWARE_INTERFACES_POWER_MAGICBOOST_CONFIG_H
-#define VENDOR_ROCKCHIP_HARDWARE_INTERFACES_POWER_MAGICBOOST_CONFIG_H
+#ifndef VENDOR_ROCKCHIP_HARDWARE_INTERFACES_POWER_MAGICBOOST_MANAGER_H
+#define VENDOR_ROCKCHIP_HARDWARE_INTERFACES_POWER_MAGICBOOST_MANAGER_H
 
 #include <string>
 #include <vector>
 #include <map>
+#include <thread>
+#include <mutex>
+#include <chrono>
+#include <condition_variable>
 #include <json/json.h>
 
 namespace rockchip {
 namespace power {
 
-class MagicBoostConfig; // Forward declaration
+// Forward declarations
+class MagicBoostManager;
+class Profile;
+
+// Free functions for file I/O
+bool readValueFromFile(const std::string& path, std::string& value);
+bool readValueFromFile(const std::string& path, long& value);
+bool writeValueToFile(const std::string& path, const std::string& value);
 
 /**
  * @class Cluster
- * @brief Holds information about a hardware cluster (e.g., a CPU core cluster).
+ * @brief Holds information and state for a hardware cluster.
  */
 class Cluster {
 public:
+    Cluster() = default;
+    Cluster(const Cluster&) = delete;
+    Cluster& operator=(const Cluster&) = delete;
+    Cluster(Cluster&&) = default;
+    Cluster& operator=(Cluster&&) = default;
+    
     const std::string& getName() const { return mName; }
     const std::string& getType() const { return mType; }
     const std::string& getBasePath() const { return mBasePath; }
@@ -26,14 +43,26 @@ public:
 
     std::string toString() const;
 
+    // New methods for resource control
+    void acquire(const std::string& pathAlias, const std::string& value, int durationMs, bool debug);
+    void release(const std::string& pathAlias);
+
 private:
-    friend class MagicBoostConfig; // Allow MagicBoostConfig to populate private members
+    friend class MagicBoostManager;
     std::string mName;
     std::string mType;
     std::string mBasePath;
     std::map<std::string, std::string> mPaths;
     long mMinFreq = -1;
     long mMaxFreq = -1;
+
+    // State management for each path
+    struct PathControl {
+        std::string originalValue;
+        std::chrono::steady_clock::time_point releaseTime;
+    };
+    std::mutex mMutex;
+    std::map<std::string, PathControl> mPathControls;
 };
 
 /**
@@ -51,7 +80,7 @@ public:
     std::string toString() const;
 
 private:
-    friend class MagicBoostConfig;
+    friend class MagicBoostManager;
     std::string mName;
     std::string mAlias;
     std::string mIndex;
@@ -72,8 +101,13 @@ public:
 
     std::string toString() const;
 
+    // New methods for profile activation
+    void acquire(int durationMs);
+    void release();
+
 private:
-    friend class MagicBoostConfig;
+    friend class MagicBoostManager;
+    MagicBoostManager* mManager = nullptr; // Back-reference to the manager
     std::string mName;
     std::string mDescription;
     std::vector<Node> mNodes;
@@ -81,22 +115,29 @@ private:
 };
 
 /**
- * @class MagicBoostConfig
- * @brief Parses and manages Magic Boost configurations from a JSON file.
+ * @class MagicBoostManager
+ * @brief Parses configurations and manages hardware performance states.
  */
-class MagicBoostConfig {
+class MagicBoostManager {
 public:
-    explicit MagicBoostConfig(const std::string& configPath = "/vendor/etc/magic_boost.json");
-    ~MagicBoostConfig() = default;
+    explicit MagicBoostManager(const std::string& configPath = "/vendor/etc/magic_boost.json");
+    ~MagicBoostManager();
 
     std::vector<std::string> getAvailableProfiles();
     bool isProfileSupport(const std::string& profileName);
 
     /**
-     * @brief Gets all discovered hardware clusters.
-     * @return A const reference to the vector of clusters.
+     * @brief Enables or disables detailed debug logging.
+     * @param enabled True to enable, false to disable.
      */
-    const std::vector<Cluster>& getClusters() const { return mClusters; }
+    void setDebug(bool enabled) { mDebugEnabled = enabled; }
+    bool isDebugEnabled() const { return mDebugEnabled; }
+
+    /**
+     * @brief Gets all discovered hardware clusters.
+     * @return A const reference to the vector of unique_ptrs to clusters.
+     */
+    const std::vector<std::unique_ptr<Cluster>>& getClusters() const { return mClusters; }
 
     /**
      * @brief Gets all parsed profiles.
@@ -110,7 +151,10 @@ public:
      * @param profile Output parameter to store the found profile.
      * @return True if the profile was found, false otherwise.
      */
-    bool getProfile(const std::string& name, Profile& profile) const;
+    bool getProfile(const std::string& name, Profile& profile);
+
+    // Internal method for profile to find clusters
+    void findClustersByAlias(const std::string& alias, const std::string& index, std::vector<Cluster*>& clusters);
 
 private:
     void loadConfig(const std::string& configPath);
@@ -118,15 +162,23 @@ private:
     void parseProfiles(const Json::Value& profiles);
     void discoverClusters(const Json::Value& hwInfo);
 
-    bool readValueFromFile(const std::string& path, long& value);
-    bool readValueFromFile(const std::string& path, std::string& value);
+    // Note: File I/O functions are now free functions outside the class
 
-    std::vector<Cluster> mClusters;
+    // Timer thread management
+    void timerLoop();
+    std::thread mTimerThread;
+    std::mutex mTimerMutex;
+    std::condition_variable mCondition;
+    bool mStopTimer = false;
+    std::chrono::steady_clock::time_point mNextWakeup;
+
+    std::vector<std::unique_ptr<Cluster>> mClusters;
     std::map<std::string, Profile> mProfiles;
     bool mInitialized = false;
+    bool mDebugEnabled = false;
 };
 
 } // namespace power
 } // namespace rockchip
 
-#endif // VENDOR_ROCKCHIP_HARDWARE_INTERFACES_POWER_MAGICBOOST_CONFIG_H 
+#endif // VENDOR_ROCKCHIP_HARDWARE_INTERFACES_POWER_MAGICBOOST_MANAGER_H 

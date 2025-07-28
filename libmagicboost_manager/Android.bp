@@ -1,8 +1,8 @@
 cc_library_static {
-    name: "libmagicboost_config",
+    name: "libmagicboost_manager",
     vendor: true,
     srcs: [
-        "MagicBoostConfig.cpp",
+        "MagicBoostManager.cpp",
     ],
     shared_libs: [
         "libjsoncpp",
@@ -12,10 +12,10 @@ cc_library_static {
 }
 
 cc_test {
-    name: "magicboost_config_test",
+    name: "magicboost_manager_test",
     vendor: true,
     srcs: ["test/test.cpp"],
-    static_libs: ["libmagicboost_config"],
+    static_libs: ["libmagicboost_manager"],
     shared_libs: [
         "libjsoncpp",
         "libbase",
