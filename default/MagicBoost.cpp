@@ -18,9 +18,7 @@ namespace implementation {
 
 // --- MagicBoost implementation ---
 
-MagicBoost::MagicBoost() : mManager(std::make_unique<::rockchip::power::MagicBoostManager>()) {
-    mManager->setDebug(false);
-}
+MagicBoost::MagicBoost(::rockchip::power::MagicBoostManager* manager) : mManager(manager) {}
 
 MagicBoost::~MagicBoost() {}
 

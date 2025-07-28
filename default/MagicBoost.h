@@ -17,7 +17,7 @@ class BoostSession;
 
 class MagicBoost : public BnMagicBoost {
 public:
-    MagicBoost();
+    explicit MagicBoost(::rockchip::power::MagicBoostManager* manager);
     ~MagicBoost() override;
     
     ndk::ScopedAStatus openSession(const BoostSessionTag& in_tag,
@@ -32,13 +32,13 @@ public:
     
     // Method for session to remove itself upon death
     void removeSession(const AIBinder* who);
-    ::rockchip::power::MagicBoostManager* getManager() { return mManager.get(); }
+    ::rockchip::power::MagicBoostManager* getManager() { return mManager; }
 
     // Dump
     binder_status_t dump(int fd, const char** args, uint32_t numArgs) override;
 
 private:
-    std::unique_ptr<::rockchip::power::MagicBoostManager> mManager;
+    ::rockchip::power::MagicBoostManager* mManager; // Now a raw pointer
     std::mutex mSessionMutex;
     std::map<AIBinder*, std::shared_ptr<BoostSession>> mSessions;
 };
