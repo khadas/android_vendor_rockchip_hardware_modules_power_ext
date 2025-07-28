@@ -1,0 +1,29 @@
+//
+// Copyright (c) 2020 Rockchip Electronics Co., Ltd
+//
+cc_binary {
+    name: "android.hardware.power-service.rockchip_ext",
+    relative_install_path: "hw",
+    init_rc: ["power-aidl-rockchip-ext.rc"],
+    vintf_fragments: ["power-aidl-rockchip-ext.xml"],
+    vendor: true,
+    overrides: [
+        "android.hardware.power-service.rockchip",
+    ],
+    shared_libs: [
+        "libbase",
+        "libcutils",
+        "liblog",
+        "libbinder_ndk",
+        "android.hardware.power-V4-ndk",
+        "rockchip.hardware.power-V1-ndk",
+    ],
+    srcs: [
+        "main.cpp",
+        "Power.cpp",
+        "PowerHintSession.cpp",
+    ],
+    cflags: [
+        "-Wno-error",
+    ],
+}
