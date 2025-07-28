@@ -82,6 +82,11 @@ std::string Profile::toString() const {
 
 // Cluster implementation
 void Cluster::acquire(const std::string& pathAlias, const std::string& value, int durationMs, bool debug) {
+    if (durationMs < 0) {
+        LOG(WARNING) << "Invalid duration: " << durationMs << "ms. Request ignored.";
+        return;
+    }
+
     std::lock_guard<std::mutex> lock(mMutex);
     
     auto it = mPaths.find(pathAlias);
@@ -103,8 +108,15 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
     }
     
     // Calculate new release time
-    auto now = std::chrono::steady_clock::now();
-    auto requestedReleaseTime = now + std::chrono::milliseconds(std::max(durationMs, 500));
+    std::chrono::steady_clock::time_point requestedReleaseTime;
+    if (durationMs == 0) {
+        // 0 means indefinite duration
+        requestedReleaseTime = std::chrono::steady_clock::time_point::max();
+    } else {
+        // Apply minimum duration of 500ms for timed requests
+        requestedReleaseTime = std::chrono::steady_clock::now() + 
+                               std::chrono::milliseconds(std::max(durationMs, 500));
+    }
     
     auto& control = mPathControls[path];
     if (requestedReleaseTime > control.releaseTime) {

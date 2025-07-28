@@ -161,6 +161,47 @@ TEST_F(MagicBoostHalTest, TwoSessionsConcurrentAcquire) {
     session2->close();
 }
 
+TEST_F(MagicBoostHalTest, AcquireWithInvalidDuration) {
+    std::shared_ptr<IBoostSession> session;
+    BoostSessionTag tag = {.pid = getpid(), .tid = 123, .tag = "TestInvalidDuration"};
+    ASSERT_TRUE(service->openSession(tag, &session).isOk());
+    
+    // Acquire with negative duration should be ignored.
+    // We can't easily verify this without inspecting logs, but we can ensure it doesn't crash.
+    ASSERT_TRUE(session->acquire("cpu_base_highest", -100).isOk());
+
+    ASSERT_TRUE(session->close().isOk());
+}
+
+TEST_F(MagicBoostHalTest, AcquireWithZeroDuration) {
+    std::shared_ptr<IBoostSession> session;
+    BoostSessionTag tag = {.pid = getpid(), .tid = 123, .tag = "TestZeroDuration"};
+    ASSERT_TRUE(service->openSession(tag, &session).isOk());
+
+    // Acquire with 0 duration (indefinite)
+    ASSERT_TRUE(session->acquire("cpu_base_highest", 0).isOk());
+    std::this_thread::sleep_for(100ms);
+
+    std::string new_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_EQ(new_freq, cpu0_info_max_freq);
+
+    // Sleep for a long time, value should not be restored
+    std::this_thread::sleep_for(1500ms);
+    std::string midway_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, midway_freq));
+    ASSERT_EQ(new_freq, midway_freq);
+
+    // Must be manually released
+    ASSERT_TRUE(session->release("cpu_base_highest").isOk());
+    std::this_thread::sleep_for(100ms);
+    std::string final_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, final_freq));
+    ASSERT_NE(final_freq, cpu0_info_max_freq);
+
+    ASSERT_TRUE(session->close().isOk());
+}
+
 
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
