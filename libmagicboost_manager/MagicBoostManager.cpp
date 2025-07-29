@@ -2,6 +2,8 @@
 #include <fstream>
 #include <sstream>
 #include <dirent.h>
+#define LOG_TAG "MagicBoostManager"
+
 #include <android-base/logging.h>
 #include <android-base/file.h>
 #include <algorithm>
@@ -118,17 +120,6 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
     }
     const std::string& path = it->second;
 
-    // Save original value if not already saved
-    if (mPathControls.find(path) == mPathControls.end()) {
-        std::string originalValue;
-        if (readValueFromFile(path, originalValue)) {
-            mPathControls[path].originalValue = originalValue;
-        } else {
-            LOG(WARNING) << "Failed to read original value from " << path;
-            // Continue anyway, but won't be able to restore
-        }
-    }
-    
     // Calculate new release time
     std::chrono::steady_clock::time_point requestedReleaseTime;
     if (durationMs == 0) {
@@ -140,9 +131,9 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
                                std::chrono::milliseconds(std::max(durationMs, 500));
     }
     
-    auto& control = mPathControls[path];
-    if (requestedReleaseTime > control.releaseTime) {
-        control.releaseTime = requestedReleaseTime;
+    auto& releaseTime = mActiveLocks[path];
+    if (requestedReleaseTime > releaseTime) {
+        releaseTime = requestedReleaseTime;
     }
     
     // Write the new value
@@ -159,19 +150,30 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
     }
 }
 
-void Cluster::release(const std::string& pathAlias) {
+void Cluster::release(const std::string& pathAlias, bool debug) {
     std::lock_guard<std::mutex> lock(mMutex);
 
     auto it = mPaths.find(pathAlias);
     if (it == mPaths.end()) return;
     const std::string& path = it->second;
 
-    auto control_it = mPathControls.find(path);
-    if (control_it != mPathControls.end()) {
-        if (!control_it->second.originalValue.empty()) {
-            writeValueToFile(path, control_it->second.originalValue);
+    if (mActiveLocks.erase(path) > 0) { // If a lock was actually removed
+        std::string restoreValue;
+        if (pathAlias == "min_path") {
+            restoreValue = std::to_string(mMinFreq);
+        } else if (pathAlias == "max_path") {
+            restoreValue = std::to_string(mMaxFreq);
+        } else if (pathAlias == "governor_path") {
+            restoreValue = mInitialGovernor;
         }
-        mPathControls.erase(control_it);
+
+        if (!restoreValue.empty()) {
+            if (debug) {
+                LOG(INFO) << "[DEBUG] Releasing lock. Restoring " << path 
+                          << " to initial value '" << restoreValue << "'";
+            }
+            writeValueToFile(path, restoreValue);
+        }
     }
 }
 
@@ -209,6 +211,10 @@ void Profile::acquire(int durationMs) {
 void Profile::release() {
     if (!mManager) return;
 
+    if (mManager->isDebugEnabled()) {
+        LOG(INFO) << "[DEBUG] Releasing profile '" << getName() << "'";
+    }
+
     for (const auto& aliasName : mAlias) {
         Profile aliasedProfile;
         if (mManager->getProfile(aliasName, aliasedProfile)) {
@@ -221,7 +227,7 @@ void Profile::release() {
         mManager->findClustersByAlias(node.getAlias(), node.getIndex(), targetClusters);
         for (Cluster* cluster : targetClusters) {
             for (const auto& pathAlias : node.getPathAlias()) {
-                cluster->release(pathAlias);
+                cluster->release(pathAlias, mManager->isDebugEnabled());
             }
         }
     }
@@ -323,6 +329,10 @@ void MagicBoostManager::discoverClusters(const Json::Value& hwInfo) {
                 }
                 if(hwInfo.isMember("info_max_path")) {
                      readValueFromFile(cluster->mPaths["info_max_path"], cluster->mMaxFreq);
+                }
+                // Also read the initial governor state
+                if (hwInfo.isMember("governor_path")) {
+                    readValueFromFile(cluster->mPaths["governor_path"], cluster->mInitialGovernor);
                 }
 
                 mClusters.push_back(std::move(cluster));
@@ -428,22 +438,49 @@ void MagicBoostManager::timerLoop() {
         auto now = std::chrono::steady_clock::now();
 
         for (auto& cluster_ptr : mClusters) {
-            std::lock_guard<std::mutex> clusterLock(cluster_ptr->mMutex);
-            for (auto it = cluster_ptr->mPathControls.begin(); it != cluster_ptr->mPathControls.end(); ) {
-                if (now >= it->second.releaseTime) {
-                    if (!it->second.originalValue.empty()) {
-                       if (mDebugEnabled) {
-                           LOG(INFO) << "[DEBUG] Timeout expired. Restoring " << it->first 
-                                     << " to original value '" << it->second.originalValue << "'";
-                       }
-                       writeValueToFile(it->first, it->second.originalValue);
+            std::vector<std::pair<std::string, std::string>> pathsToRestore;
+
+            // 1. Lock the cluster, atomically find and remove expired locks,
+            //    and collect the necessary info for restoration.
+            {
+                std::lock_guard<std::mutex> clusterLock(cluster_ptr->mMutex);
+                for (auto it = cluster_ptr->mActiveLocks.begin(); it != cluster_ptr->mActiveLocks.end(); ) {
+                    if (now >= it->second) {
+                        std::string path = it->first;
+                        std::string pathAlias, restoreValue;
+
+                        for (const auto& path_pair : cluster_ptr->mPaths) {
+                            if (path_pair.second == path) {
+                                pathAlias = path_pair.first;
+                                break;
+                            }
+                        }
+
+                        if (pathAlias == "min_path") restoreValue = std::to_string(cluster_ptr->mMinFreq);
+                        else if (pathAlias == "max_path") restoreValue = std::to_string(cluster_ptr->mMaxFreq);
+                        else if (pathAlias == "governor_path") restoreValue = cluster_ptr->mInitialGovernor;
+
+                        if (!restoreValue.empty()) {
+                            pathsToRestore.emplace_back(path, restoreValue);
+                        }
+                        it = cluster_ptr->mActiveLocks.erase(it);
+                    } else {
+                        if (it->second < mNextWakeup) {
+                            mNextWakeup = it->second;
+                        }
+                        ++it;
                     }
-                    it = cluster_ptr->mPathControls.erase(it);
-                } else {
-                    if (it->second.releaseTime < mNextWakeup) {
-                        mNextWakeup = it->second.releaseTime;
+                }
+            } // The cluster lock is released here. All map operations are complete.
+
+            // 2. Perform slow file I/O outside the lock to minimize contention.
+            if (!pathsToRestore.empty()) {
+                for (const auto& pair : pathsToRestore) {
+                     if (mDebugEnabled) {
+                        LOG(INFO) << "[DEBUG] Timeout expired. Restoring " << pair.first
+                                  << " to initial value '" << pair.second << "'";
                     }
-                    ++it;
+                    writeValueToFile(pair.first, pair.second);
                 }
             }
         }
@@ -454,10 +491,8 @@ void MagicBoostManager::timerLoop() {
         }
 
         if (mNextWakeup != std::chrono::steady_clock::time_point::max()) {
-            // Wait until the next wakeup time OR until notified by acquire()
             mCondition.wait_until(lock, mNextWakeup);
         } else {
-            // Wait indefinitely until notified by the next acquire() call
             mCondition.wait(lock);
         }
     }
@@ -484,14 +519,30 @@ void MagicBoostManager::dump(std::string& result) {
     for (const auto& cluster_ptr : mClusters) {
         ss << "  - " << cluster_ptr->toString() << std::endl;
         std::lock_guard<std::mutex> lock(cluster_ptr->mMutex);
-        if (!cluster_ptr->mPathControls.empty()) {
+        if (!cluster_ptr->mActiveLocks.empty()) {
             ss << "    [Active Locks]:" << std::endl;
-            for (const auto& pair : cluster_ptr->mPathControls) {
+            for (const auto& lock_pair : cluster_ptr->mActiveLocks) {
+                const std::string& path = lock_pair.first;
+                
+                std::string pathAlias, initialValue;
+                // Find pathAlias and corresponding initial value
+                for(const auto& path_pair : cluster_ptr->mPaths) {
+                    if (path_pair.second == path) {
+                        pathAlias = path_pair.first;
+                        break;
+                    }
+                }
+                if (pathAlias == "min_path") initialValue = std::to_string(cluster_ptr->mMinFreq);
+                else if (pathAlias == "max_path") initialValue = std::to_string(cluster_ptr->mMaxFreq);
+                else if (pathAlias == "governor_path") initialValue = cluster_ptr->mInitialGovernor;
+                else initialValue = "N/A";
+                
                 auto release_time = std::chrono::duration_cast<std::chrono::milliseconds>(
-                    pair.second.releaseTime - std::chrono::steady_clock::now()
+                    lock_pair.second - std::chrono::steady_clock::now()
                 ).count();
-                ss << "      - Path: " << pair.first << std::endl;
-                ss << "        Original Value: '" << pair.second.originalValue << "'" << std::endl;
+
+                ss << "      - Path: " << path << std::endl;
+                ss << "        Initial Value: '" << initialValue << "'" << std::endl;
                 ss << "        Time Left (ms): " << (release_time > 0 ? std::to_string(release_time) : "0") << std::endl;
             }
         }

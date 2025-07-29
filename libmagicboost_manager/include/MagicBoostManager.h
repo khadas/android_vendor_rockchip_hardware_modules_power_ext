@@ -45,7 +45,7 @@ public:
 
     // New methods for resource control
     void acquire(const std::string& pathAlias, const std::string& value, int durationMs, bool debug);
-    void release(const std::string& pathAlias);
+    void release(const std::string& pathAlias, bool debug);
 
 private:
     friend class MagicBoostManager;
@@ -55,14 +55,13 @@ private:
     std::map<std::string, std::string> mPaths;
     long mMinFreq = -1;
     long mMaxFreq = -1;
+    
+    // We also need initial governor
+    std::string mInitialGovernor;
 
-    // State management for each path
-    struct PathControl {
-        std::string originalValue;
-        std::chrono::steady_clock::time_point releaseTime;
-    };
     std::mutex mMutex;
-    std::map<std::string, PathControl> mPathControls;
+    // Map of path -> release time for active locks
+    std::map<std::string, std::chrono::steady_clock::time_point> mActiveLocks;
 };
 
 /**
