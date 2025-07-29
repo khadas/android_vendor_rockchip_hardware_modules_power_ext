@@ -126,6 +126,11 @@ ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
 ndk::ScopedAStatus Power::setBoost(Boost type, int32_t durationMs) {
     if (!mManager) return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
 
+    // In case boost can not be released, set a default duration of 500ms
+    if (durationMs == 0) {
+        durationMs = 500;
+    }
+
     std::string profileName;
     switch (type) {
         case Boost::INTERACTION:
