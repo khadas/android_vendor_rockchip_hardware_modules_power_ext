@@ -1,0 +1,6 @@
+prebuilt_etc {
+    name: "magic_boost.json",
+    vendor: true,
+    src: "magic_boost.json",
+    filename_from_src: true,
+}
