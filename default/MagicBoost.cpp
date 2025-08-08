@@ -131,7 +131,7 @@ binder_status_t MagicBoost::dump(int fd, const char** args, uint32_t numArgs) {
         std::lock_guard<std::mutex> lock(mSessionMutex);
         for (const auto& pair : mSessions) {
             std::string session_dump;
-            pair.second->dump(session_dump);
+            pair.second->dumpSession(session_dump);
             result += session_dump;
         }
     }

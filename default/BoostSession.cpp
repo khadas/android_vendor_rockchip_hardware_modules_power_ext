@@ -92,7 +92,7 @@ ndk::ScopedAStatus BoostSession::close() {
     return ndk::ScopedAStatus::ok();
 }
 
-void BoostSession::dump(std::string& result) {
+void BoostSession::dumpSession(std::string& result) {
     std::stringstream ss;
     ss << "  Session (PID=" << mTag.pid << ", TID=" << mTag.tid << ", Tag='" << mTag.tag << "'):" << std::endl;
     

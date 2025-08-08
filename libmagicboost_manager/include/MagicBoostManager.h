@@ -31,8 +31,8 @@ public:
     Cluster() = default;
     Cluster(const Cluster&) = delete;
     Cluster& operator=(const Cluster&) = delete;
-    Cluster(Cluster&&) = default;
-    Cluster& operator=(Cluster&&) = default;
+    Cluster(Cluster&&) = delete;
+    Cluster& operator=(Cluster&&) = delete;
     
     const std::string& getName() const { return mName; }
     const std::string& getType() const { return mType; }
