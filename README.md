@@ -52,7 +52,83 @@ adb shell dumpsys android.hardware.power.IPower/default [debug]
 
 ## 配置
 
-`configs/` 目录中的 `magic_boost.json` 文件定义了魔法加速功能的参数。可以根据设备特定要求自定义此文件。
+`configs/` 目录中的 `magic_boost.json` 文件定义了魔法加速功能的参数。可以根据设备特定要求自定义此文件。该文件主要包含两部分：`hardware_info` 和 `profiles`。
+
+### `hardware_info`
+
+`hardware_info` 数组定义了可控的硬件单元及其对应的 sysfs 节点信息。每个硬件单元是一个 JSON 对象，包含以下字段：
+
+- `name`: 硬件的唯一标识符 (例如: "cpu", "gpu")。
+- `description`: 硬件的描述。
+- `base_path`: 该硬件在 sysfs 中的基础路径。
+- `parser`: 用于解析该硬件 sysfs 目录结构的解析器类型。例如，`policy` 用于 CPU，因为它有 `policyX` 子目录。
+- `info_min_path`/`info_max_path`: 读取硬件支持的最小/最大值（例如频率）的节点文件名。
+- `min_path`/`max_path`: 控制硬件最小/最大值的节点文件名。
+- `governor_path`: 控制硬件调节器 (governor) 的节点文件名。
+- `default_gov`: 默认的调节器。
+
+**修改示例：** 如果您的设备的 GPU sysfs 路径不同，您可以修改 `gpu` 条目的 `base_path`。
+
+```json
+{
+    "name": "gpu",
+    "description": "GPU",
+    "base_path": "/sys/class/devfreq/new_gpu_path",
+    ...
+}
+```
+
+### `profiles`
+
+`profiles` 数组定义了不同的性能模式。有两种类型的 profile：
+
+1.  **基础 Profile (Base Profiles):** 直接控制硬件节点。
+    - `name`: Profile 的唯一名称 (例如: `cpu_base_highest`)。
+    - `nodes`: 一个数组，定义了要操作的硬件节点。
+        - `alias`: 对应 `hardware_info` 中的一个 `name`，指定要控制哪个硬件。
+        - `index`: 指定要控制的硬件索引。`all` 表示所有。对于 CPU，可以是 "0", "4" 等。
+        - `path_alias`: 一个数组，指定要写入的节点，对应 `hardware_info` 中的路径别名 (例如: `max_path`, `min_path`)。
+        - `value`: 要写入的值。可以是具体数值，也可以是 `max` 或 `min`，表示使用硬件信息中读取到的最大/最小值。
+
+    **示例：** `cpu_base_highest` profile 将所有 CPU 核心的最小和最大频率都设置为其支持的最高频率。
+    ```json
+    {
+        "name": "cpu_base_highest",
+        "description": "Basic CPU adjuster, all cores highest frequency",
+        "nodes": [
+            {
+                "name": "cpu_freq_all_max",
+                "alias": "cpu",
+                "index": "all",
+                "path_alias": ["max_path", "min_path"],
+                "value": "max"
+            }
+        ]
+    }
+    ```
+
+2.  **复合 Profile (Composite Profiles):** 组合多个已有的 Profile。
+    - `name`: Profile 的名称 (例如: `LAUNCH`)。
+    - `alias`: 一个包含其他 Profile 名称的数组。
+
+    **示例：** `LAUNCH` profile 是一个复合 profile，它激活了多个基础 profile，以在应用启动时提升 CPU, GPU, UFS, VOP 和 DDR 的性能。
+    ```json
+    {
+        "name": "LAUNCH",
+        "description": "AOSP App launch profile",
+        "alias": [
+            "cpu_base_highest",
+            "gpu_base_highest",
+            "ufs_base_highest",
+            "vop_base_highest",
+            "ddr_base_highest"
+        ]
+    }
+    ```
+
+**如何自定义 Profile:**
+
+您可以添加新的基础 profile 来微调某个硬件，或者创建新的复合 profile 来应对特定的应用场景。例如，要创建一个新的游戏模式，可以组合不同的基础 profile，甚至可以为该模式创建一个新的基础 profile，专门设置某个硬件参数。
 
 ## 实现细节
 
