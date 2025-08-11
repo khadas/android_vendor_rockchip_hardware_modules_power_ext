@@ -290,11 +290,19 @@ ScopedAStatus Power::getHintSessionPreferredRate(int64_t* outNanoseconds) {
 
 binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
     std::string result;
-    bool debugRequested = false;
 
     for (uint32_t i = 0; i < numArgs; i++) {
-        if (strcmp(args[i], "debug") == 0) {
-            debugRequested = true;
+        if (strcmp(args[i], "debug_on") == 0) {
+            if (mManager) mManager->setDebug(true);
+            break;
+        } else if (strcmp(args[i], "trace_on") == 0) {
+            if (mManager) mManager->startTrace();
+            break;
+        } else if (strcmp(args[i], "debug_off") == 0) {
+            if (mManager) mManager->setDebug(false);
+            break;
+        } else if (strcmp(args[i], "trace_off") == 0) {
+            if (mManager) mManager->stopTrace();
             break;
         }
     }
@@ -304,14 +312,6 @@ binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
     result += "------------------------------------------\n\n";
 
     if (mManager) {
-        mManager->setDebug(debugRequested);
-        // Let the MagicBoost extension handle the detailed dump,
-        // but we can report the debug status change.
-        if (debugRequested) {
-            result += "Debug mode for MagicBoost extension has been ENABLED.\n\n";
-        } else {
-            result += "Debug mode for MagicBoost extension has been DISABLED.\n\n";
-        }
         mManager->dump(result);
     } else {
         result += "MagicBoostManager is not available.\n";

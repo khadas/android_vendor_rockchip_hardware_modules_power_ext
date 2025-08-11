@@ -58,11 +58,12 @@ public:
     std::string toString() const;
 
     // New methods for resource control
-    void acquire(const std::string& pathAlias, const std::string& value, int durationMs, bool debug);
-    void release(const std::string& pathAlias, bool debug);
+    void acquire(const std::string& pathAlias, const std::string& value, int durationMs, const std::string& profileName, bool debug);
+    void release(const std::string& pathAlias, const std::string& profileName, bool debug);
 
 private:
     friend class MagicBoostManager;
+    MagicBoostManager* mManager = nullptr; // Back-reference to the manager
     std::string mName;
     std::string mType;
     std::string mBasePath;
@@ -119,6 +120,9 @@ public:
     void release();
 
 private:
+    void acquire(int durationMs, const std::string& rootProfileName);
+    void release(const std::string& rootProfileName);
+
     friend class MagicBoostManager;
     MagicBoostManager* mManager = nullptr; // Back-reference to the manager
     std::string mName;
@@ -138,6 +142,16 @@ public:
 
     std::vector<std::string> getAvailableProfiles();
     bool isProfileSupport(const std::string& profileName);
+
+    /**
+     * @brief Enables tracing of indefinite profile locks.
+     */
+    void startTrace();
+
+    /**
+     * @brief Disables tracing and clears all trace data.
+     */
+    void stopTrace();
 
     /**
      * @brief Enables or disables detailed debug logging.
@@ -176,6 +190,8 @@ public:
     void dump(std::string& result);
 
 private:
+    friend class Cluster; // Allow Cluster to access private members for tracing
+
     void loadConfig(const std::string& configPath);
     void parseHardwareInfo(const Json::Value& hardwareInfo);
     void parseProfiles(const Json::Value& profiles);
@@ -195,6 +211,12 @@ private:
     std::map<std::string, Profile> mProfiles;
     bool mInitialized = false;
     bool mDebugEnabled = false;
+
+    // Tracing members
+    bool mIsTracing = false;
+    std::mutex mTraceMutex;
+    // Maps a resource path to a set of profile names holding indefinite locks.
+    std::map<std::string, std::multiset<std::string>> mTracedProfiles;
 };
 
 } // namespace power

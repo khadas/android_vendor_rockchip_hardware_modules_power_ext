@@ -105,7 +105,7 @@ std::string Profile::toString() const {
 }
 
 // Cluster implementation
-void Cluster::acquire(const std::string& pathAlias, const std::string& value, int durationMs, bool debug) {
+void Cluster::acquire(const std::string& pathAlias, const std::string& value, int durationMs, const std::string& profileName, bool debug) {
     if (durationMs < 0) {
         LOG(WARNING) << "Invalid duration: " << durationMs << "ms. Request ignored.";
         return;
@@ -145,8 +145,12 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
     } else {
         // Indefinite lock: increment a counter
         lockState.indefiniteRefCount++;
+        if (mManager && mManager->mIsTracing) {
+            std::lock_guard<std::mutex> traceLock(mManager->mTraceMutex);
+            mManager->mTracedProfiles[path].insert(profileName);
+        }
         if (debug) {
-            LOG(INFO) << "[DEBUG] Acquired indefinite lock for " << path << ". New refCount: " << lockState.indefiniteRefCount;
+            LOG(INFO) << "[DEBUG] Acquired indefinite lock for " << path << " by profile " << profileName << ". New refCount: " << lockState.indefiniteRefCount;
         }
     }
 
@@ -164,7 +168,7 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
     }
 }
 
-void Cluster::release(const std::string& pathAlias, bool debug) {
+void Cluster::release(const std::string& pathAlias, const std::string& profileName, bool debug) {
     std::lock_guard<std::mutex> lock(mMutex);
 
     auto pathIt = mPaths.find(pathAlias);
@@ -182,8 +186,15 @@ void Cluster::release(const std::string& pathAlias, bool debug) {
     // Prioritize releasing an indefinite lock
     if (lockState.indefiniteRefCount > 0) {
         lockState.indefiniteRefCount--;
+        if (mManager && mManager->mIsTracing) {
+            std::lock_guard<std::mutex> traceLock(mManager->mTraceMutex);
+            auto it = mManager->mTracedProfiles[path].find(profileName);
+            if (it != mManager->mTracedProfiles[path].end()) {
+                mManager->mTracedProfiles[path].erase(it);
+            }
+        }
         if (debug) {
-            LOG(INFO) << "[DEBUG] Released indefinite lock for " << path << ". New refCount: " << lockState.indefiniteRefCount;
+            LOG(INFO) << "[DEBUG] Released indefinite lock for " << path << " by profile " << profileName << ". New refCount: " << lockState.indefiniteRefCount;
         }
     }
     // Otherwise, release a timed lock
@@ -216,17 +227,27 @@ void Cluster::release(const std::string& pathAlias, bool debug) {
 
 // Profile implementation
 void Profile::acquire(int durationMs) {
+    // This is the public entry point. The root profile is this profile itself.
+    acquire(durationMs, getName());
+}
+
+void Profile::release() {
+    // This is the public entry point. The root profile is this profile itself.
+    release(getName());
+}
+
+void Profile::acquire(int durationMs, const std::string& rootProfileName) {
     if (!mManager) return;
 
     if (mManager->isDebugEnabled()) {
-        LOG(INFO) << "[DEBUG] Acquiring profile '" << getName() << "' for " << durationMs << "ms";
+        LOG(INFO) << "[DEBUG] Acquiring profile '" << getName() << "' for " << durationMs << "ms (Root: " << rootProfileName << ")";
     }
     
-    // Handle alias profiles
+    // Handle alias profiles, passing the root profile name down the chain
     for (const auto& aliasName : mAlias) {
         Profile aliasedProfile;
         if (mManager->getProfile(aliasName, aliasedProfile)) {
-            aliasedProfile.acquire(durationMs);
+            aliasedProfile.acquire(durationMs, rootProfileName);
         }
     }
 
@@ -236,7 +257,7 @@ void Profile::acquire(int durationMs) {
         mManager->findClustersByAlias(node.getAlias(), node.getIndex(), targetClusters);
         for (Cluster* cluster : targetClusters) {
             for (const auto& pathAlias : node.getPathAlias()) {
-                cluster->acquire(pathAlias, node.getValue(), durationMs, mManager->isDebugEnabled());
+                cluster->acquire(pathAlias, node.getValue(), durationMs, rootProfileName, mManager->isDebugEnabled());
             }
         }
     }
@@ -245,17 +266,17 @@ void Profile::acquire(int durationMs) {
     mManager->notifyTimer();
 }
 
-void Profile::release() {
+void Profile::release(const std::string& rootProfileName) {
     if (!mManager) return;
 
     if (mManager->isDebugEnabled()) {
-        LOG(INFO) << "[DEBUG] Releasing profile '" << getName() << "'";
+        LOG(INFO) << "[DEBUG] Releasing profile '" << getName() << "' (Root: " << rootProfileName << ")";
     }
 
     for (const auto& aliasName : mAlias) {
         Profile aliasedProfile;
         if (mManager->getProfile(aliasName, aliasedProfile)) {
-            aliasedProfile.release();
+            aliasedProfile.release(rootProfileName);
         }
     }
 
@@ -264,7 +285,7 @@ void Profile::release() {
         mManager->findClustersByAlias(node.getAlias(), node.getIndex(), targetClusters);
         for (Cluster* cluster : targetClusters) {
             for (const auto& pathAlias : node.getPathAlias()) {
-                cluster->release(pathAlias, mManager->isDebugEnabled());
+                cluster->release(pathAlias, rootProfileName, mManager->isDebugEnabled());
             }
         }
     }
@@ -349,6 +370,7 @@ void MagicBoostManager::discoverClusters(const Json::Value& hwInfo) {
             std::string dirName(entry->d_name);
             if (dirName.find(parser) != std::string::npos) {
                 auto cluster = std::make_unique<Cluster>();
+                cluster->mManager = this; // Set back-reference
                 cluster->mName = dirName;
                 cluster->mType = typeName;
                 cluster->mBasePath = basePath + "/" + dirName;
@@ -547,6 +569,7 @@ void MagicBoostManager::dump(std::string& result) {
     
     ss << "\n[Initialized]: " << (mInitialized ? "Yes" : "No") << std::endl;
     ss << "[Debug Mode]: " << (mDebugEnabled ? "On" : "Off") << std::endl;
+    ss << "[Trace Mode]: " << (mIsTracing ? "On" : "Off") << std::endl;
 
     ss << "\n---------- Discovered Clusters (" << mClusters.size() << ") ----------" << std::endl;
     for (const auto& cluster_ptr : mClusters) {
@@ -574,12 +597,53 @@ void MagicBoostManager::dump(std::string& result) {
         }
     }
 
+    if (mIsTracing) {
+        std::lock_guard<std::mutex> lock(mTraceMutex);
+        ss << "\n---------- Active Indefinite Traces (" << mTracedProfiles.size() << ") ----------" << std::endl;
+        if (mTracedProfiles.empty()) {
+            ss << "  No active indefinite locks being traced." << std::endl;
+        } else {
+            for (const auto& trace_pair : mTracedProfiles) {
+                const std::string& path = trace_pair.first;
+                const auto& profiles = trace_pair.second;
+                if (profiles.empty()) continue;
+
+                ss << "  - Path: " << path << std::endl;
+                ss << "    Profiles: ";
+                std::string profile_list;
+                for (const auto& profile_name : profiles) {
+                    profile_list += "'" + profile_name + "', ";
+                }
+                // Remove trailing comma and space
+                if (!profile_list.empty()) {
+                    profile_list.pop_back();
+                    profile_list.pop_back();
+                }
+                ss << profile_list << std::endl;
+            }
+        }
+    }
+
     ss << "\n---------- Available Profiles (" << mProfiles.size() << ") ----------" << std::endl;
     for (const auto& pair : mProfiles) {
         ss << "  - " << pair.second.toString() << std::endl;
     }
 
-    result = ss.str();
+    result += ss.str();
+}
+
+void MagicBoostManager::startTrace() {
+    std::lock_guard<std::mutex> lock(mTraceMutex);
+    mIsTracing = true;
+    mTracedProfiles.clear();
+    LOG(INFO) << "MagicBoost trace started.";
+}
+
+void MagicBoostManager::stopTrace() {
+    std::lock_guard<std::mutex> lock(mTraceMutex);
+    mIsTracing = false;
+    mTracedProfiles.clear();
+    LOG(INFO) << "MagicBoost trace stopped.";
 }
 
 } // namespace power
