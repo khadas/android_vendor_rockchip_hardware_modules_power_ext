@@ -95,6 +95,19 @@
             ]
         },
         {
+            "name": "cpu_base_default_gov",
+            "description": "Basic CPU adjuster, default governor",
+            "nodes": [
+                {
+                    "name": "cpu_gov_default",
+                    "alias": "cpu",
+                    "index": "all",
+                    "path_alias": ["governor_path"],
+                    "value": "schedutil"
+                }
+            ]
+        },
+        {
             "name": "gpu_base_highest",
             "description": "Basic GPU adjuster, highest frequency",
             "nodes": [
@@ -317,10 +330,9 @@
         },
         {
             "name": "interactive",
-            "description": "Interactive profile",
+            "description": "Interactive mode, usually screen on state",
             "alias": [
-                "cpu_base_highest",
-                "ddr_base_highest"
+                "cpu_base_default_gov"
             ]
         },
         {
@@ -372,9 +384,10 @@
             ]
         },{
             "name": "interaction",
-            "description": "Interaction profile",
+            "description": "Interaction profile, touching, swiping and scrolling",
             "alias": [
-                "interactive"
+                "cpu_base_highest",
+                "ddr_base_highest"
             ]
         },
         {
