@@ -112,7 +112,7 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
     }
 
     std::lock_guard<std::mutex> lock(mMutex);
-    
+
     auto it = mPaths.find(pathAlias);
     if (it == mPaths.end()) {
         LOG(WARNING) << "Path alias '" << pathAlias << "' not found in cluster " << mName;
@@ -120,29 +120,43 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
     }
     const std::string& path = it->second;
 
-    // Calculate new release time
-    std::chrono::steady_clock::time_point requestedReleaseTime;
-    if (durationMs == 0) {
-        // 0 means indefinite duration
-        requestedReleaseTime = std::chrono::steady_clock::time_point::max();
+    // Get or create the lock state
+    auto& lockState = mActiveLocks[path];
+
+    // If this is the first acquire of any kind, store the original value
+    if (lockState.indefiniteRefCount == 0 && lockState.timedReleasePoints.empty()) {
+        if (!readValueFromFile(path, lockState.originalValue)) {
+            LOG(WARNING) << "Could not read original value from " << path << ", restoration may fail.";
+            // Fallback: use known initial values if available
+            if (pathAlias == "min_path") lockState.originalValue = std::to_string(mMinFreq);
+            else if (pathAlias == "max_path") lockState.originalValue = std::to_string(mMaxFreq);
+            else if (pathAlias == "governor_path") lockState.originalValue = mInitialGovernor;
+            else lockState.originalValue = ""; // No known fallback
+        }
+    }
+
+    if (durationMs > 0) {
+        // Timed lock: add a specific release time point
+        auto releaseTime = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::max(durationMs, 500));
+        lockState.timedReleasePoints.insert(releaseTime);
+        if (debug) {
+            LOG(INFO) << "[DEBUG] Acquired timed lock for " << path << " for " << durationMs << "ms. Total timed locks: " << lockState.timedReleasePoints.size();
+        }
     } else {
-        // Apply minimum duration of 500ms for timed requests
-        requestedReleaseTime = std::chrono::steady_clock::now() + 
-                               std::chrono::milliseconds(std::max(durationMs, 500));
+        // Indefinite lock: increment a counter
+        lockState.indefiniteRefCount++;
+        if (debug) {
+            LOG(INFO) << "[DEBUG] Acquired indefinite lock for " << path << ". New refCount: " << lockState.indefiniteRefCount;
+        }
     }
-    
-    auto& releaseTime = mActiveLocks[path];
-    if (requestedReleaseTime > releaseTime) {
-        releaseTime = requestedReleaseTime;
-    }
-    
-    // Write the new value
+
+    // Write the new value. The policy is that any new acquire overwrites the current value.
     std::string finalValue = value;
     if (value == "max") finalValue = std::to_string(mMaxFreq);
     else if (value == "min") finalValue = std::to_string(mMinFreq);
 
     if (debug) {
-        LOG(INFO) << "[DEBUG] Setting " << path << " to '" << finalValue << "' for " << durationMs << "ms";
+        LOG(INFO) << "[DEBUG] Setting " << path << " to '" << finalValue << "'";
     }
 
     if (!writeValueToFile(path, finalValue)) {
@@ -153,27 +167,50 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
 void Cluster::release(const std::string& pathAlias, bool debug) {
     std::lock_guard<std::mutex> lock(mMutex);
 
-    auto it = mPaths.find(pathAlias);
-    if (it == mPaths.end()) return;
-    const std::string& path = it->second;
+    auto pathIt = mPaths.find(pathAlias);
+    if (pathIt == mPaths.end()) return;
+    const std::string& path = pathIt->second;
 
-    if (mActiveLocks.erase(path) > 0) { // If a lock was actually removed
-        std::string restoreValue;
-        if (pathAlias == "min_path") {
-            restoreValue = std::to_string(mMinFreq);
-        } else if (pathAlias == "max_path") {
-            restoreValue = std::to_string(mMaxFreq);
-        } else if (pathAlias == "governor_path") {
-            restoreValue = mInitialGovernor;
+    auto lockIt = mActiveLocks.find(path);
+    if (lockIt == mActiveLocks.end()) {
+        LOG(WARNING) << "Attempted to release a lock that was not active for path: " << path;
+        return;
+    }
+
+    auto& lockState = lockIt->second;
+
+    // Prioritize releasing an indefinite lock
+    if (lockState.indefiniteRefCount > 0) {
+        lockState.indefiniteRefCount--;
+        if (debug) {
+            LOG(INFO) << "[DEBUG] Released indefinite lock for " << path << ". New refCount: " << lockState.indefiniteRefCount;
         }
+    }
+    // Otherwise, release a timed lock
+    else if (!lockState.timedReleasePoints.empty()) {
+        // Remove the timed lock that would expire last.
+        auto it_to_erase = --lockState.timedReleasePoints.end();
+        lockState.timedReleasePoints.erase(it_to_erase);
+        if (debug) {
+            LOG(INFO) << "[DEBUG] Released timed lock for " << path << ". Remaining timed locks: " << lockState.timedReleasePoints.size();
+        }
+    }
+    // No locks to release
+    else {
+        LOG(WARNING) << "Attempted to release a lock for " << path << ", but no active indefinite or timed locks found.";
+        return; // Nothing to do
+    }
 
-        if (!restoreValue.empty()) {
+    // If this was the last lock of any kind, restore the original value
+    if (lockState.indefiniteRefCount == 0 && lockState.timedReleasePoints.empty()) {
+        if (!lockState.originalValue.empty()) {
             if (debug) {
-                LOG(INFO) << "[DEBUG] Releasing lock. Restoring " << path 
-                          << " to initial value '" << restoreValue << "'";
+                LOG(INFO) << "[DEBUG] Last lock released. Restoring " << path
+                          << " to original value '" << lockState.originalValue << "'";
             }
-            writeValueToFile(path, restoreValue);
+            writeValueToFile(path, lockState.originalValue);
         }
+        mActiveLocks.erase(lockIt);
     }
 }
 
@@ -440,44 +477,40 @@ void MagicBoostManager::timerLoop() {
         for (auto& cluster_ptr : mClusters) {
             std::vector<std::pair<std::string, std::string>> pathsToRestore;
 
-            // 1. Lock the cluster, atomically find and remove expired locks,
-            //    and collect the necessary info for restoration.
             {
                 std::lock_guard<std::mutex> clusterLock(cluster_ptr->mMutex);
-                for (auto it = cluster_ptr->mActiveLocks.begin(); it != cluster_ptr->mActiveLocks.end(); ) {
-                    if (now >= it->second) {
-                        std::string path = it->first;
-                        std::string pathAlias, restoreValue;
+                for (auto lockIt = cluster_ptr->mActiveLocks.begin(); lockIt != cluster_ptr->mActiveLocks.end(); ) {
+                    auto& lockState = lockIt->second;
 
-                        for (const auto& path_pair : cluster_ptr->mPaths) {
-                            if (path_pair.second == path) {
-                                pathAlias = path_pair.first;
-                                break;
-                            }
-                        }
+                    // Erase all expired time points from the multiset
+                    lockState.timedReleasePoints.erase(
+                        lockState.timedReleasePoints.begin(),
+                        lockState.timedReleasePoints.upper_bound(now)
+                    );
 
-                        if (pathAlias == "min_path") restoreValue = std::to_string(cluster_ptr->mMinFreq);
-                        else if (pathAlias == "max_path") restoreValue = std::to_string(cluster_ptr->mMaxFreq);
-                        else if (pathAlias == "governor_path") restoreValue = cluster_ptr->mInitialGovernor;
-
-                        if (!restoreValue.empty()) {
-                            pathsToRestore.emplace_back(path, restoreValue);
-                        }
-                        it = cluster_ptr->mActiveLocks.erase(it);
-                    } else {
-                        if (it->second < mNextWakeup) {
-                            mNextWakeup = it->second;
-                        }
-                        ++it;
+                    // If this was the last lock of any kind, schedule restoration
+                    if (lockState.indefiniteRefCount == 0 && lockState.timedReleasePoints.empty()) {
+                        pathsToRestore.emplace_back(lockIt->first, lockState.originalValue);
+                        lockIt = cluster_ptr->mActiveLocks.erase(lockIt);
+                        continue; // Continue to the next active lock
                     }
+
+                    // If there are remaining timed locks, find the next wakeup time
+                    if (!lockState.timedReleasePoints.empty()) {
+                        auto next_in_set = *lockState.timedReleasePoints.begin();
+                        if (next_in_set < mNextWakeup) {
+                            mNextWakeup = next_in_set;
+                        }
+                    }
+                    ++lockIt;
                 }
-            } // The cluster lock is released here. All map operations are complete.
+            } // Cluster lock is released here.
 
             // 2. Perform slow file I/O outside the lock to minimize contention.
             if (!pathsToRestore.empty()) {
                 for (const auto& pair : pathsToRestore) {
                      if (mDebugEnabled) {
-                        LOG(INFO) << "[DEBUG] Timeout expired. Restoring " << pair.first
+                        LOG(INFO) << "[DEBUG] All locks expired/released. Restoring " << pair.first
                                   << " to initial value '" << pair.second << "'";
                     }
                     writeValueToFile(pair.first, pair.second);
@@ -523,27 +556,20 @@ void MagicBoostManager::dump(std::string& result) {
             ss << "    [Active Locks]:" << std::endl;
             for (const auto& lock_pair : cluster_ptr->mActiveLocks) {
                 const std::string& path = lock_pair.first;
+                const auto& lockState = lock_pair.second;
                 
-                std::string pathAlias, initialValue;
-                // Find pathAlias and corresponding initial value
-                for(const auto& path_pair : cluster_ptr->mPaths) {
-                    if (path_pair.second == path) {
-                        pathAlias = path_pair.first;
-                        break;
-                    }
-                }
-                if (pathAlias == "min_path") initialValue = std::to_string(cluster_ptr->mMinFreq);
-                else if (pathAlias == "max_path") initialValue = std::to_string(cluster_ptr->mMaxFreq);
-                else if (pathAlias == "governor_path") initialValue = cluster_ptr->mInitialGovernor;
-                else initialValue = "N/A";
-                
-                auto release_time = std::chrono::duration_cast<std::chrono::milliseconds>(
-                    lock_pair.second - std::chrono::steady_clock::now()
-                ).count();
-
                 ss << "      - Path: " << path << std::endl;
-                ss << "        Initial Value: '" << initialValue << "'" << std::endl;
-                ss << "        Time Left (ms): " << (release_time > 0 ? std::to_string(release_time) : "0") << std::endl;
+                ss << "        Original Value: '" << lockState.originalValue << "'" << std::endl;
+                ss << "        Indefinite Locks: " << lockState.indefiniteRefCount << std::endl;
+                ss << "        Timed Locks: " << lockState.timedReleasePoints.size() << std::endl;
+
+                if (!lockState.timedReleasePoints.empty()) {
+                    auto next_expiry = *lockState.timedReleasePoints.begin();
+                    auto time_left_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        next_expiry - std::chrono::steady_clock::now()
+                    ).count();
+                    ss << "        Next Timed Release (ms): " << (time_left_ms > 0 ? std::to_string(time_left_ms) : "0") << std::endl;
+                }
             }
         }
     }

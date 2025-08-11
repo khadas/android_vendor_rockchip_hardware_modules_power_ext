@@ -9,6 +9,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <json/json.h>
+#include <set>
 
 namespace rockchip {
 namespace power {
@@ -16,6 +17,19 @@ namespace power {
 // Forward declarations
 class MagicBoostManager;
 class Profile;
+
+/**
+ * @struct LockState
+ * @brief Holds the state of a resource lock within a cluster.
+ */
+struct LockState {
+    // A sorted container of release times for all active timed locks.
+    std::multiset<std::chrono::steady_clock::time_point> timedReleasePoints;
+    // Count of indefinite locks (duration 0).
+    int indefiniteRefCount = 0;
+    // The original value of the resource, to be restored on final release.
+    std::string originalValue;
+};
 
 // Free functions for file I/O
 bool readValueFromFile(const std::string& path, std::string& value);
@@ -60,8 +74,8 @@ private:
     std::string mInitialGovernor;
 
     std::mutex mMutex;
-    // Map of path -> release time for active locks
-    std::map<std::string, std::chrono::steady_clock::time_point> mActiveLocks;
+    // Map of path -> LockState for active locks
+    std::map<std::string, LockState> mActiveLocks;
 };
 
 /**

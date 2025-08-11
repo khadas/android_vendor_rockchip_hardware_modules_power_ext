@@ -63,8 +63,8 @@ public:
     std::shared_ptr<IMagicBoost> service;
 
     // Verify the min frequency of CPU0 equal to the max frequency
-    const std::string cpu0_info_max_freq_path = "/sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq";
-    const std::string cpu0_min_freq_path = "/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq";
+    const std::string cpu0_info_max_freq_path = "/sys/devices/system/cpu/cpufreq/policy4/cpuinfo_max_freq";
+    const std::string cpu0_min_freq_path = "/sys/devices/system/cpu/cpufreq/policy4/scaling_min_freq";
 
     std::string cpu0_info_max_freq;
     std::string cpu0_min_freq;
@@ -178,6 +178,93 @@ TEST_F(MagicBoostHalTest, TwoSessionsConcurrentAcquire) {
 
     session1->close();
     session2->close();
+}
+
+TEST_F(MagicBoostHalTest, ConcurrentAutoAndManualRelease) {
+    std::string new_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_NE(new_freq, cpu0_info_max_freq);
+
+    std::shared_ptr<IBoostSession> session1, session2;
+    BoostSessionTag tag1 = {.pid = getpid(), .tid = 333, .tag = "TestAutoRelease"};
+    BoostSessionTag tag2 = {.pid = getpid(), .tid = 555, .tag = "TestManualRelease"};
+    ASSERT_TRUE(service->openSession(tag1, &session1).isOk());
+    ASSERT_TRUE(service->openSession(tag2, &session2).isOk());
+
+    // Session 1 acquires for 1000ms (auto release)
+    ASSERT_TRUE(session1->acquire("cpu_base_highest", 1000).isOk());
+    // Session 2 acquires with 0 duration (manual release required)
+    ASSERT_TRUE(session2->acquire("cpu_base_highest", 0).isOk());
+
+    std::this_thread::sleep_for(100ms);
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_EQ(new_freq, cpu0_info_max_freq); // Should be boosted
+
+    // Wait 1200ms. Session 1's lock expires, but session 2's is still active.
+    std::this_thread::sleep_for(1200ms);
+    std::string midway_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, midway_freq));
+    ASSERT_EQ(new_freq, midway_freq); // Should still be boosted due to session 2
+
+    // Manually release session 2
+    ASSERT_TRUE(session2->release("cpu_base_highest").isOk());
+    std::this_thread::sleep_for(100ms);
+    std::string final_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, final_freq));
+    ASSERT_NE(new_freq, final_freq); // Should be restored
+
+    session1->close();
+    session2->close();
+}
+
+TEST_F(MagicBoostHalTest, ConcurrentManualAndAutoRelease) {
+    std::string new_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_NE(new_freq, cpu0_info_max_freq);
+
+    std::shared_ptr<IBoostSession> session1, session2, session3;
+    BoostSessionTag tag1 = {.pid = getpid(), .tid = 333, .tag = "TestAutoRelease"};
+    BoostSessionTag tag2 = {.pid = getpid(), .tid = 555, .tag = "TestManualRelease"};
+    BoostSessionTag tag3 = {.pid = getpid(), .tid = 777, .tag = "TestManualRelease1"};
+
+    ASSERT_TRUE(service->openSession(tag1, &session1).isOk());
+    ASSERT_TRUE(service->openSession(tag2, &session2).isOk());
+    ASSERT_TRUE(service->openSession(tag3, &session3).isOk());
+
+    // Session 1 acquires with 0 duration (manual release required)
+    ASSERT_TRUE(session1->acquire("cpu_base_highest", 0).isOk());
+    // Session 2 acquires for 1000ms (auto release)
+    ASSERT_TRUE(session2->acquire("cpu_base_highest", 1000).isOk());
+    // Session 3 acquires for 0ms (manual release)
+    ASSERT_TRUE(session3->acquire("cpu_base_highest", 0).isOk());
+
+    std::this_thread::sleep_for(100ms);
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, new_freq));
+    ASSERT_EQ(new_freq, cpu0_info_max_freq); // Should be boosted
+
+    // Wait 1200ms. Session 1's lock expires, but session 1's is still active.
+    std::this_thread::sleep_for(1500ms);
+    std::string midway_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, midway_freq));
+    ASSERT_EQ(cpu0_info_max_freq, midway_freq); // Should still be boosted due to session 1
+
+    // Manually release session 3
+    ASSERT_TRUE(session3->release("cpu_base_highest").isOk());
+    std::this_thread::sleep_for(100ms);
+    std::string freq3;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, freq3));
+    ASSERT_EQ(cpu0_info_max_freq, freq3); // Should still be boosted due to session 1
+
+    // Manually release session 1, the last session, the frequency should be restored
+    ASSERT_TRUE(session1->release("cpu_base_highest").isOk());
+    std::this_thread::sleep_for(100ms);
+    std::string final_freq;
+    ASSERT_TRUE(readValue(cpu0_min_freq_path, final_freq));
+    ASSERT_NE(cpu0_info_max_freq, final_freq); // Should be restored
+
+    session1->close();
+    session2->close();
+    session3->close();
 }
 
 TEST_F(MagicBoostHalTest, AcquireWithInvalidDuration) {
