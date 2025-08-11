@@ -32,16 +32,10 @@ public:
 
 private:
     MagicBoostManager* mManager;
-    int64_t _boost_support_int = -1;
-    int64_t _mode_support_int = -1;
     int8_t _boot_complete = -1;
     std::vector<std::shared_ptr<IPowerHintSession>> mPowerHintSessions;
 
     void getSupportedPlatform();
-    void initPlatform();
-    void interactive();
-    void performanceBoost(bool on);
-    void powerSave(bool on);
 };
 
 }  // namespace rockchip

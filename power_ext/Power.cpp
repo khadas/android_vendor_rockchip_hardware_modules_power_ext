@@ -22,7 +22,6 @@
 
 #define VERSION "version 14.0, add MagicBoost support"
 
-static int is_inited = 0;
 static bool kDebug = false;
 
 using ::android::base::StringPrintf;
@@ -41,74 +40,21 @@ using ndk::ScopedAStatus;
 
 Power::Power(MagicBoostManager* manager) : mManager(manager) {}
 
-void Power::initPlatform() {
-
-    if (is_inited || (_boot_complete <= 0)) return;
-
-    ALOGI(VERSION);
-    is_inited = 1;
-}
-
 void Power::getSupportedPlatform() {
-    if (_mode_support_int < 0) {
-        _boost_support_int = property_get_int64("ro.vendor.power.boost_support", 0x003F);
-        // Disable power save by default.
-        _mode_support_int = property_get_int64("ro.vendor.power.mode_support", 0x7FFF & 0xDF9F);
-        ALOGI("Initial with boost: %" PRId64", mode: %" PRId64,
-              _boost_support_int, _mode_support_int);
-    }
-
     if (_boot_complete <= 0) {
         _boot_complete = property_get_bool("vendor.boot_completed", 0);
         PW_LOG_DEBUG("Boot complete: %s", _boot_complete?"true":"false");
+    } else {
+        // Boot complete, enable MagicBoostManager
+        mManager->setEnabled(true);
     }
-    initPlatform();
 }
 
 ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
+    getSupportedPlatform();
     if (!mManager) return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
 
-    std::string profileName;
-    switch (type) {
-        case Mode::LAUNCH:
-            profileName = "app_lunch";
-        break;
-        case Mode::EXPENSIVE_RENDERING:
-            profileName = "expensive_rendering";
-        break;
-        case Mode::INTERACTIVE:
-            profileName = "interactive";
-        break;
-        case Mode::DEVICE_IDLE:
-            profileName = "device_idle";
-        break;
-        case Mode::DISPLAY_INACTIVE:
-            profileName = "display_inactive";
-        break;
-        case Mode::AUDIO_STREAMING_LOW_LATENCY:
-            profileName = "audio_streaming_low_latency";
-        break;
-        case Mode::CAMERA_STREAMING_SECURE:
-            profileName = "camera_streaming_secure";
-        break;
-        case Mode::CAMERA_STREAMING_LOW:
-            profileName = "camera_streaming_low";
-        break;
-        case Mode::CAMERA_STREAMING_MID:
-            profileName = "camera_streaming_mid";
-        break;
-        case Mode::CAMERA_STREAMING_HIGH:
-            profileName = "camera_streaming_high";
-        break;
-        case Mode::GAME:
-            profileName = "game";
-        break;
-        case Mode::GAME_LOADING:
-            profileName = "game_loading";
-        break;
-        default:
-            return ndk::ScopedAStatus::ok(); // Ignore unsupported modes
-    }
+    std::string profileName = toString(type);
 
     ::rockchip::power::Profile profile;
     if (mManager->getProfile(profileName, profile)) {
@@ -124,6 +70,7 @@ ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
 }
 
 ndk::ScopedAStatus Power::setBoost(Boost type, int32_t durationMs) {
+    getSupportedPlatform();
     if (!mManager) return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
 
     // In case boost can not be released, set a default duration of 500ms
@@ -131,29 +78,7 @@ ndk::ScopedAStatus Power::setBoost(Boost type, int32_t durationMs) {
         durationMs = 500;
     }
 
-    std::string profileName;
-    switch (type) {
-        case Boost::INTERACTION:
-            profileName = "interaction";
-        break;
-        case Boost::DISPLAY_UPDATE_IMMINENT:
-            profileName = "display_update_imminent";
-        break;
-        case Boost::ML_ACC:
-            profileName = "ml_acc";
-        break;
-        case Boost::AUDIO_LAUNCH:
-            profileName = "audio_launch";
-        break;
-        case Boost::CAMERA_LAUNCH:
-            profileName = "camera_launch";
-        break;
-        case Boost::CAMERA_SHOT:
-            profileName = "camera_shot";
-        break;
-        default:
-            return ndk::ScopedAStatus::ok(); // Ignore unsupported boosts
-    }
+    std::string profileName = toString(type);
 
     ::rockchip::power::Profile profile;
     if (mManager->getProfile(profileName, profile)) {
@@ -164,114 +89,27 @@ ndk::ScopedAStatus Power::setBoost(Boost type, int32_t durationMs) {
     return ndk::ScopedAStatus::ok();
 }
 
-/**
- * _PLACEHOLDER_,           DOUBLE_TAP_TO_WAKE,     LOW_POWER,              SUSTAINED_PERFORMANCE,
- * FIXED_PERFORMANCE,       VR,                     LAUNCH,                 EXPENSIVE_RENDERING,
- * INTERACTIVE,             DEVICE_IDLE,            DISPLAY_INACTIVE,       AUDIO_STREAMING_LOW_LATENCY,
- * CAMERA_STREAMING_SECURE, CAMERA_STREAMING_LOW,   CAMERA_STREAMING_MID,   CAMERA_STREAMING_HIGH,
- * GAME,                    GAME_LOADING
- */
 ScopedAStatus Power::isModeSupported(Mode type, bool* _aidl_return) {
-    PW_LOG_DEBUG("Power isModeSupported: %d", static_cast<int32_t>(type));
     getSupportedPlatform();
-    switch (type) {
-        case Mode::DOUBLE_TAP_TO_WAKE:
-            *_aidl_return = 0x4000 & _mode_support_int;
-        break;
-        case Mode::LOW_POWER:
-            *_aidl_return = 0x2000 & _mode_support_int;
-        break;
-        case Mode::SUSTAINED_PERFORMANCE:
-            *_aidl_return = 0x1000 & _mode_support_int;
-        break;
-        case Mode::FIXED_PERFORMANCE:
-            *_aidl_return = 0x0800 & _mode_support_int;
-        break;
-        case Mode::VR:
-            *_aidl_return = 0x0400 & _mode_support_int;
-        break;
-        case Mode::LAUNCH:
-            *_aidl_return = 0x0200 & _mode_support_int;
-        break;
-        case Mode::EXPENSIVE_RENDERING:
-            *_aidl_return = 0x0100 & _mode_support_int;
-        break;
-        case Mode::INTERACTIVE:
-            *_aidl_return = 0x0080 & _mode_support_int;
-        break;
-        case Mode::DEVICE_IDLE:
-            *_aidl_return = 0x0040 & _mode_support_int;
-        break;
-        case Mode::DISPLAY_INACTIVE:
-            *_aidl_return = 0x0020 & _mode_support_int;
-        break;
-        case Mode::AUDIO_STREAMING_LOW_LATENCY:
-            *_aidl_return = 0x0010 & _mode_support_int;
-        break;
-        case Mode::CAMERA_STREAMING_SECURE:
-            *_aidl_return = 0x0008 & _mode_support_int;
-        break;
-        case Mode::CAMERA_STREAMING_LOW:
-            *_aidl_return = 0x0004 & _mode_support_int;
-        break;
-        case Mode::CAMERA_STREAMING_MID:
-            *_aidl_return = 0x0002 & _mode_support_int;
-        break;
-        case Mode::CAMERA_STREAMING_HIGH:
-            *_aidl_return = 0x0001 & _mode_support_int;
-        break;
-        default:
-            *_aidl_return = false;
-        break;
-    }
+    std::string modeName = toString(type);
+    PW_LOG_DEBUG("Power isModeSupported: %s", modeName.c_str());
+    ::rockchip::power::Profile profile;
+    *_aidl_return = mManager->getProfile(modeName, profile);
     return ScopedAStatus::ok();
 }
 
-/**
- * Boost type defined from:
- * hardware/interfaces/power/aidl/android/hardware/power/Boost.aidl
- *
- * platform : _PLACEHOLDER_, _PLACEHOLDER_, INTERACTION,  DISPLAY_UPDATE_IMMINENT,
- *            ML_AAC,        AUDIO_LAUNCH,  CAMERA_LUNCH, CAMERA_SHOT
- *
- * rk3399 : 0x003F
- * rk3326 : 0x003F
- * ...
- */
 ScopedAStatus Power::isBoostSupported(Boost type, bool* _aidl_return) {
-    PW_LOG_DEBUG("Power isBoostSupported: %d", static_cast<int32_t>(type));
     getSupportedPlatform();
-    switch (type) {
-        // Touch screen
-        case Boost::INTERACTION:
-            *_aidl_return = 0x0020 & _boost_support_int;
-        break;
-        // Refresh screen
-        case Boost::DISPLAY_UPDATE_IMMINENT:
-            *_aidl_return = 0x0010 & _boost_support_int;
-        break;
-        // ML accelerator
-        case Boost::ML_ACC:
-            *_aidl_return = 0x0008 & _boost_support_int;
-        break;
-        case Boost::AUDIO_LAUNCH:
-            *_aidl_return = 0x0004 & _boost_support_int;
-        break;
-        case Boost::CAMERA_LAUNCH:
-            *_aidl_return = 0x0002 & _boost_support_int;
-        break;
-        case Boost::CAMERA_SHOT:
-            *_aidl_return = 0x0001 & _boost_support_int;
-        break;
-        default:
-            *_aidl_return = false;
-        break;
-    }
+    std::string boostName = toString(type);
+    PW_LOG_DEBUG("Power isBoostSupported: %s", boostName.c_str());
+    ::rockchip::power::Profile profile;
+    *_aidl_return = mManager->getProfile(boostName, profile);
     return ScopedAStatus::ok();
 }
 
 ScopedAStatus Power::createHintSession(int32_t, int32_t, const std::vector<int32_t>& tids, int64_t,
                                        std::shared_ptr<IPowerHintSession>* _aidl_return) {
+    getSupportedPlatform();
     if (tids.size() == 0) {
         *_aidl_return = nullptr;
         return ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
@@ -284,6 +122,7 @@ ScopedAStatus Power::createHintSession(int32_t, int32_t, const std::vector<int32
 }
 
 ScopedAStatus Power::getHintSessionPreferredRate(int64_t* outNanoseconds) {
+    getSupportedPlatform();
     *outNanoseconds = std::chrono::nanoseconds(1ms).count();
     return ScopedAStatus::ok();
 }
@@ -305,6 +144,7 @@ binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
     for (uint32_t i = 0; i < numArgs; i++) {
         if (strcmp(args[i], "debug_on") == 0) {
             mManager->setDebug(true);
+            kDebug = true;
         } else if (strcmp(args[i], "trace_on") == 0) {
             mManager->startTrace();
         } else if (strcmp(args[i], "debug_off") == 0) {

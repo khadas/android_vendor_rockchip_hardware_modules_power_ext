@@ -314,8 +314,148 @@
             ]
         },
         {
+            "name": "LAUNCH",
+            "description": "AOSP App launch profile",
+            "alias": [
+                "cpu_base_highest",
+                "gpu_base_highest",
+                "ufs_base_highest",
+                "vop_base_highest",
+                "ddr_base_highest"
+            ]
+        },
+        {
+            "name": "EXPENSIVE_RENDERING",
+            "description": "AOSP Expensive rendering profile",
+            "alias": [
+                "gpu_base_highest",
+                "vop_base_highest",
+                "ddr_base_highest"
+            ]
+        },
+        {
+            "name": "INTERACTIVE",
+            "description": "AOSP Interactive mode, usually screen on state",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
+            "name": "DEVICE_IDLE",
+            "description": "AOSP Device idle profile",
+            "alias": [
+                "cpu_base_lowest",
+                "gpu_base_lowest",
+                "ufs_base_lowest",
+                "vop_base_lowest",
+                "npu_base_lowest",
+                "ddr_base_lowest"
+            ]
+        },
+        {
+            "name": "DISPLAY_INACTIVE",
+            "description": "AOSP Display inactive profile",
+            "alias": [
+                "gpu_base_lowest",
+                "vop_base_lowest"
+            ]
+        },
+        {
+            "name": "AUDIO_STREAMING_LOW_LATENCY",
+            "description": "AOSP Audio streaming low latency profile",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
+            "name": "CAMERA_STREAMING_SECURE",
+            "description": "AOSP Camera streaming secure profile",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
+            "name": "CAMERA_STREAMING_LOW",
+            "description": "AOSP Camera streaming low profile",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
+            "name": "CAMERA_STREAMING_MID",
+            "description": "AOSP Camera streaming mid profile",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
+            "name": "CAMERA_STREAMING_HIGH",
+            "description": "AOSP Camera streaming high profile",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
+            "name": "GAME",
+            "description": "AOSP Gaming profile",
+            "alias": [
+                "LAUNCH"
+            ]
+        },
+        {
+            "name": "GAME_LOADING",
+            "description": "AOSP Game loading profile",
+            "alias": [
+                "LAUNCH"
+            ]
+        },
+        {
+            "name": "INTERACTION",
+            "description": "AOSP Interaction profile, touching, swiping and scrolling",
+            "alias": [
+                "cpu_base_highest",
+                "ddr_base_highest"
+            ]
+        },
+        {
+            "name": "DISPLAY_UPDATE_IMMINENT",
+            "description": "AOSP Display update imminent profile",
+            "alias": [
+                "expensive_rendering"
+            ]
+        },
+        {
+            "name": "ML_ACC",
+            "description": "AOSP ML accelerator profile",
+            "alias": [
+                "gpu_base_highest",
+                "npu_base_highest"
+            ]
+        },
+        {
+            "name": "AUDIO_LAUNCH",
+            "description": "AOSP Audio launch profile",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
+            "name": "CAMERA_LAUNCH",
+            "description": "AOSP Camera launch profile",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
+            "name": "CAMERA_SHOT",
+            "description": "AOSP Camera shot profile",
+            "alias": [
+                "cpu_base_default_gov"
+            ]
+        },
+        {
             "name": "benchmark",
-            "description": "Benchmark profile",
+            "description": "Rockchip Benchmark profile",
             "alias": [
                 "cpu_base_highest",
                 "gpu_base_highest",
@@ -326,69 +466,8 @@
             ]
         },
         {
-            "name": "game",
-            "description": "Gaming profile",
-            "alias": [
-                "cpu_base_highest",
-                "gpu_base_highest",
-                "ufs_base_highest",
-                "vop_base_highest",
-                "ddr_base_highest"
-            ]
-        },
-        {
-            "name": "app_lunch",
-            "description": "App lunch profile",
-            "alias": [
-                "game"
-            ]
-        },
-        {
-            "name": "expensive_rendering",
-            "description": "Expensive rendering profile",
-            "alias": [
-                "gpu_base_highest",
-                "vop_base_highest",
-                "ddr_base_highest"
-            ]
-        },
-        {
-            "name": "interactive",
-            "description": "Interactive mode, usually screen on state",
-            "alias": [
-                "cpu_base_default_gov"
-            ]
-        },
-        {
-            "name": "device_idle",
-            "description": "Device idle profile",
-            "alias": [
-                "cpu_base_lowest",
-                "gpu_base_lowest",
-                "ufs_base_lowest",
-                "vop_base_lowest",
-                "npu_base_lowest",
-                "ddr_base_lowest"
-            ]
-        },
-        {
-            "name": "display_inactive",
-            "description": "Display inactive profile",
-            "alias": [
-                "gpu_base_lowest",
-                "vop_base_lowest"
-            ]
-        },
-        {
-            "name": "game_loading",
-            "description": "Game loading profile",
-            "alias": [
-                "game"
-            ]
-        },
-        {
             "name": "touch_boost",
-            "description": "Touch boost profile",
+            "description": "Rockchip Touch boost profile",
             "alias": [
                 "cpu_base_highest",
                 "gpu_freq_max",
@@ -397,7 +476,7 @@
         },
         {
             "name": "lowest_power",
-            "description": "Lowest power profile",
+            "description": "Rockchip Lowest power profile",
             "alias": [
                 "cpu_base_lowest",
                 "gpu_base_lowest",
@@ -405,28 +484,6 @@
                 "vop_base_lowest",
                 "npu_base_lowest",
                 "ddr_base_lowest"
-            ]
-        },{
-            "name": "interaction",
-            "description": "Interaction profile, touching, swiping and scrolling",
-            "alias": [
-                "cpu_base_highest",
-                "ddr_base_highest"
-            ]
-        },
-        {
-            "name": "display_update_imminent",
-            "description": "Display update imminent profile",
-            "alias": [
-                "expensive_rendering"
-            ]
-        },
-        {
-            "name": "ml_acc",
-            "description": "ML accelerator profile",
-            "alias": [
-                "gpu_base_highest",
-                "npu_base_highest"
             ]
         }
     ]

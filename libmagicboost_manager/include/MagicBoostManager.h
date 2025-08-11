@@ -225,7 +225,7 @@ private:
     std::chrono::steady_clock::time_point mNextWakeup;
 
     std::mutex mEnableMutex;
-    bool mEnabled = true;
+    bool mEnabled = false;
 
     std::vector<std::unique_ptr<Cluster>> mClusters;
     std::map<std::string, Profile> mProfiles;
