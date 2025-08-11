@@ -67,7 +67,7 @@ bool writeValueToFile(const std::string& path, const std::string& value) {
 std::string Cluster::toString() const {
     std::stringstream ss;
     ss << "Cluster(name=" << mName << ", type=" << mType 
-       << ", info_min=" << mMinFreq << ", info_max=" << mMaxFreq;
+       << ", info_min=" << mMinFreq << ", info_max=" << mMaxFreq << ", initial_gov=" << mInitialGovernor;
 
     // Read and append current values for debugging in dumpsys
     std::string currentMin = "N/A", currentMax = "N/A", currentGov = "N/A";
@@ -125,14 +125,10 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
 
     // If this is the first acquire of any kind, store the original value
     if (lockState.indefiniteRefCount == 0 && lockState.timedReleasePoints.empty()) {
-        if (!readValueFromFile(path, lockState.originalValue)) {
-            LOG(WARNING) << "Could not read original value from " << path << ", restoration may fail.";
-            // Fallback: use known initial values if available
-            if (pathAlias == "min_path") lockState.originalValue = std::to_string(mMinFreq);
-            else if (pathAlias == "max_path") lockState.originalValue = std::to_string(mMaxFreq);
-            else if (pathAlias == "governor_path") lockState.originalValue = mInitialGovernor;
-            else lockState.originalValue = ""; // No known fallback
-        }
+        if (pathAlias == "min_path") lockState.originalValue = std::to_string(mMinFreq);
+        else if (pathAlias == "max_path") lockState.originalValue = std::to_string(mMaxFreq);
+        else if (pathAlias == "governor_path") lockState.originalValue = mInitialGovernor;
+        else lockState.originalValue = ""; // No known fallback
     }
 
     if (durationMs > 0) {
@@ -391,7 +387,14 @@ void MagicBoostManager::discoverClusters(const Json::Value& hwInfo) {
                 }
                 // Also read the initial governor state
                 if (hwInfo.isMember("governor_path")) {
-                    readValueFromFile(cluster->mPaths["governor_path"], cluster->mInitialGovernor);
+                    // Set a default governor on initialization if specified
+                    if (hwInfo.isMember("default_gov")) {
+                        std::string defaultGov = hwInfo["default_gov"].asString();
+                        cluster->mInitialGovernor = defaultGov;
+                    } else {
+                        // Read back the (potentially new) governor as the initial state
+                        readValueFromFile(cluster->mPaths["governor_path"], cluster->mInitialGovernor);
+                    }
                 }
 
                 mClusters.push_back(std::move(cluster));
