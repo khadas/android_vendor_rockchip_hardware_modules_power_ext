@@ -9,7 +9,8 @@
             "info_max_path": "cpuinfo_max_freq",
             "min_path": "scaling_min_freq",
             "max_path": "scaling_max_freq",
-            "governor_path": "scaling_governor"
+            "governor_path": "scaling_governor",
+            "default_gov": "schedutil"
         },
         {
             "name": "gpu",
@@ -64,7 +65,30 @@
             "info_max_path": "max_freq",
             "min_path": "min_freq",
             "max_path": "max_freq",
-            "governor_path": "system_status"
+            "governor_path": "system_status",
+            "default_gov": "dmc_ondemand"
+        },
+        {
+            "name": "venc",
+            "description": "VPU Encoder",
+            "base_path": "/sys/class/devfreq",
+            "parser": "rkvenc-core",
+            "info_min_path": "min_freq",
+            "info_max_path": "max_freq",
+            "min_path": "min_freq",
+            "max_path": "max_freq",
+            "governor_path": "governor"
+        },
+        {
+            "name": "vdec",
+            "description": "VPU Decoder",
+            "base_path": "/sys/class/devfreq",
+            "parser": "rkvdec-core",
+            "info_min_path": "min_freq",
+            "info_max_path": "max_freq",
+            "min_path": "min_freq",
+            "max_path": "max_freq",
+            "governor_path": "governor"
         }
     ],
     "profiles": [
