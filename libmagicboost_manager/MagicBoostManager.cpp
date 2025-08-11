@@ -563,7 +563,7 @@ std::vector<std::string> MagicBoostManager::getAvailableProfiles() {
     return profileNames;
 }
 
-void MagicBoostManager::dump(std::string& result) {
+void MagicBoostManager::dump(std::string& result, int32_t typeMask) {
     std::stringstream ss;
     ss << "---------- MagicBoost Manager State ----------" << std::endl;
     
@@ -571,33 +571,35 @@ void MagicBoostManager::dump(std::string& result) {
     ss << "[Debug Mode]: " << (mDebugEnabled ? "On" : "Off") << std::endl;
     ss << "[Trace Mode]: " << (mIsTracing ? "On" : "Off") << std::endl;
 
-    ss << "\n---------- Discovered Clusters (" << mClusters.size() << ") ----------" << std::endl;
-    for (const auto& cluster_ptr : mClusters) {
-        ss << "  - " << cluster_ptr->toString() << std::endl;
-        std::lock_guard<std::mutex> lock(cluster_ptr->mMutex);
-        if (!cluster_ptr->mActiveLocks.empty()) {
-            ss << "    [Active Locks]:" << std::endl;
-            for (const auto& lock_pair : cluster_ptr->mActiveLocks) {
-                const std::string& path = lock_pair.first;
-                const auto& lockState = lock_pair.second;
-                
-                ss << "      - Path: " << path << std::endl;
-                ss << "        Original Value: '" << lockState.originalValue << "'" << std::endl;
-                ss << "        Indefinite Locks: " << lockState.indefiniteRefCount << std::endl;
-                ss << "        Timed Locks: " << lockState.timedReleasePoints.size() << std::endl;
+    if (typeMask & 0x01) {
+        ss << "\n---------- Discovered Clusters (" << mClusters.size() << ") ----------" << std::endl;
+        for (const auto& cluster_ptr : mClusters) {
+            ss << "  - " << cluster_ptr->toString() << std::endl;
+            std::lock_guard<std::mutex> lock(cluster_ptr->mMutex);
+            if (!cluster_ptr->mActiveLocks.empty()) {
+                ss << "    [Active Locks]:" << std::endl;
+                for (const auto& lock_pair : cluster_ptr->mActiveLocks) {
+                    const std::string& path = lock_pair.first;
+                    const auto& lockState = lock_pair.second;
+                    
+                    ss << "      - Path: " << path << std::endl;
+                    ss << "        Original Value: '" << lockState.originalValue << "'" << std::endl;
+                    ss << "        Indefinite Locks: " << lockState.indefiniteRefCount << std::endl;
+                    ss << "        Timed Locks: " << lockState.timedReleasePoints.size() << std::endl;
 
-                if (!lockState.timedReleasePoints.empty()) {
-                    auto next_expiry = *lockState.timedReleasePoints.begin();
-                    auto time_left_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                        next_expiry - std::chrono::steady_clock::now()
-                    ).count();
-                    ss << "        Next Timed Release (ms): " << (time_left_ms > 0 ? std::to_string(time_left_ms) : "0") << std::endl;
+                    if (!lockState.timedReleasePoints.empty()) {
+                        auto next_expiry = *lockState.timedReleasePoints.begin();
+                        auto time_left_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            next_expiry - std::chrono::steady_clock::now()
+                        ).count();
+                        ss << "        Next Timed Release (ms): " << (time_left_ms > 0 ? std::to_string(time_left_ms) : "0") << std::endl;
+                    }
                 }
             }
         }
     }
 
-    if (mIsTracing) {
+    if (typeMask & 0x04) {
         std::lock_guard<std::mutex> lock(mTraceMutex);
         ss << "\n---------- Active Indefinite Traces (" << mTracedProfiles.size() << ") ----------" << std::endl;
         if (mTracedProfiles.empty()) {
@@ -624,9 +626,11 @@ void MagicBoostManager::dump(std::string& result) {
         }
     }
 
-    ss << "\n---------- Available Profiles (" << mProfiles.size() << ") ----------" << std::endl;
-    for (const auto& pair : mProfiles) {
-        ss << "  - " << pair.second.toString() << std::endl;
+    if (typeMask & 0x02) {
+        ss << "\n---------- Available Profiles (" << mProfiles.size() << ") ----------" << std::endl;
+        for (const auto& pair : mProfiles) {
+            ss << "  - " << pair.second.toString() << std::endl;
+        }
     }
 
     result += ss.str();

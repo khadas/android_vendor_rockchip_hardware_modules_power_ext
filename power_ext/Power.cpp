@@ -291,32 +291,51 @@ ScopedAStatus Power::getHintSessionPreferredRate(int64_t* outNanoseconds) {
 binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
     std::string result;
 
-    for (uint32_t i = 0; i < numArgs; i++) {
-        if (strcmp(args[i], "debug_on") == 0) {
-            if (mManager) mManager->setDebug(true);
-            break;
-        } else if (strcmp(args[i], "trace_on") == 0) {
-            if (mManager) mManager->startTrace();
-            break;
-        } else if (strcmp(args[i], "debug_off") == 0) {
-            if (mManager) mManager->setDebug(false);
-            break;
-        } else if (strcmp(args[i], "trace_off") == 0) {
-            if (mManager) mManager->stopTrace();
-            break;
-        }
-    }
-    
     result += "---------- Standard Power HAL State ----------\n";
     result += "Hint Sessions: " + std::to_string(mPowerHintSessions.size()) + "\n";
     result += "------------------------------------------\n\n";
 
-    if (mManager) {
-        mManager->dump(result);
-    } else {
+    uint32_t typeMask = 0x01;
+    if (!mManager) {
         result += "MagicBoostManager is not available.\n";
+        write(fd, result.c_str(), result.length());
+        return STATUS_OK;
     }
 
+    for (uint32_t i = 0; i < numArgs; i++) {
+        if (strcmp(args[i], "debug_on") == 0) {
+            mManager->setDebug(true);
+        } else if (strcmp(args[i], "trace_on") == 0) {
+            mManager->startTrace();
+        } else if (strcmp(args[i], "debug_off") == 0) {
+            mManager->setDebug(false);
+        } else if (strcmp(args[i], "trace_off") == 0) {
+            mManager->stopTrace();
+        } else if (strcmp(args[i], "profiles") == 0) {
+            typeMask |= 0x02;
+        } else if (strcmp(args[i], "trace") == 0) {
+            typeMask |= 0x04;
+        }
+    }
+
+    mManager->dump(result, typeMask);
+
+    if (typeMask == 0x01) {
+        result += "------------------------------------------\n\n";
+        result += "---------- Usage ----------\n";
+        result += "dumpsys android.hardware.power.IPower/default [options]\n\n";
+        result += "Options:\n";
+        result += "  debug_on     - Enable detailed debug logging\n";
+        result += "  debug_off    - Disable detailed debug logging\n";
+        result += "  trace_on     - Start tracing indefinite profile locks\n";
+        result += "  trace_off    - Stop tracing and clear trace data\n";
+        result += "  profiles     - Include available profiles information in output\n";
+        result += "  trace        - Include currently traced profiles in output\n\n";
+        result += "Examples:\n";
+        result += "  dumpsys android.hardware.power.IPower/default debug_on profiles\n";
+        result += "  dumpsys android.hardware.power.IPower/default trace_on\n";
+        result += "  dumpsys android.hardware.power.IPower/default trace\n";
+    }
     write(fd, result.c_str(), result.length());
     return STATUS_OK;
 }

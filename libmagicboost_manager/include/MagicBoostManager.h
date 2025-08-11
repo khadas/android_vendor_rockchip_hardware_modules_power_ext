@@ -187,7 +187,11 @@ public:
     void notifyTimer();
 
     // Dump state for debugging
-    void dump(std::string& result);
+    // typeMask: 0x01: Clusters, 0x02: Profiles, 0x04: Traced Profiles
+    void dump(std::string& result) {
+        dump(result, 0x07);
+    }
+    void dump(std::string& result, int32_t typeMask);
 
 private:
     friend class Cluster; // Allow Cluster to access private members for tracing
