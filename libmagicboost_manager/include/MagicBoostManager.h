@@ -193,6 +193,19 @@ public:
     }
     void dump(std::string& result, int32_t typeMask);
 
+    /**
+     * @brief Enables or disables the entire MagicBoostManager.
+     * When disabled, all active locks are released, and new requests are ignored.
+     * @param enabled True to enable, false to disable.
+     */
+    void setEnabled(bool enabled);
+
+    /**
+     * @brief Checks if the MagicBoostManager is currently enabled.
+     * @return True if enabled, false otherwise.
+     */
+    bool isEnabled() const;
+
 private:
     friend class Cluster; // Allow Cluster to access private members for tracing
 
@@ -210,6 +223,9 @@ private:
     std::condition_variable mCondition;
     bool mStopTimer = false;
     std::chrono::steady_clock::time_point mNextWakeup;
+
+    std::mutex mEnableMutex;
+    bool mEnabled = true;
 
     std::vector<std::unique_ptr<Cluster>> mClusters;
     std::map<std::string, Profile> mProfiles;

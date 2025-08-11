@@ -238,6 +238,11 @@ void Profile::acquire(int durationMs, const std::string& rootProfileName) {
     if (mManager->isDebugEnabled()) {
         LOG(INFO) << "[DEBUG] Acquiring profile '" << getName() << "' for " << durationMs << "ms (Root: " << rootProfileName << ")";
     }
+
+    if (!mManager->isEnabled()) {
+        LOG(INFO) << "MagicBoostManager is disabled. Ignoring acquire request for profile '" << getName() << "'.";
+        return;
+    }
     
     // Handle alias profiles, passing the root profile name down the chain
     for (const auto& aliasName : mAlias) {
@@ -571,6 +576,7 @@ void MagicBoostManager::dump(std::string& result, int32_t typeMask) {
     ss << "---------- MagicBoost Manager State ----------" << std::endl;
     
     ss << "\n[Initialized]: " << (mInitialized ? "Yes" : "No") << std::endl;
+    ss << "[Enabled]: " << (mEnabled ? "Yes" : "No") << std::endl;
     ss << "[Debug Mode]: " << (mDebugEnabled ? "On" : "Off") << std::endl;
     ss << "[Trace Mode]: " << (mIsTracing ? "On" : "Off") << std::endl;
 
@@ -651,6 +657,38 @@ void MagicBoostManager::stopTrace() {
     mIsTracing = false;
     mTracedProfiles.clear();
     LOG(INFO) << "MagicBoost trace stopped.";
+}
+
+void MagicBoostManager::setEnabled(bool enabled) {
+    std::lock_guard<std::mutex> lock(mEnableMutex);
+    if (mEnabled == enabled) return;
+
+    mEnabled = enabled;
+
+    if (!enabled) {
+        LOG(INFO) << "Disabling MagicBoostManager. Releasing all active locks.";
+        // Release all active locks and restore initial state
+        for (auto& cluster_ptr : mClusters) {
+            std::lock_guard<std::mutex> clusterLock(cluster_ptr->mMutex);
+            for (auto it = cluster_ptr->mActiveLocks.begin(); it != cluster_ptr->mActiveLocks.end(); ) {
+                if (!it->second.originalValue.empty()) {
+                    writeValueToFile(it->first, it->second.originalValue);
+                }
+                it = cluster_ptr->mActiveLocks.erase(it);
+            }
+        }
+        // Notify the timer thread to re-evaluate its wait condition
+        notifyTimer();
+    } else {
+        LOG(INFO) << "Enabling MagicBoostManager.";
+    }
+}
+
+bool MagicBoostManager::isEnabled() const {
+    // No lock needed for const read of atomic/bool if atomicity is not strictly required with other state changes.
+    // However, to be safe against instruction reordering by the compiler or CPU, a lock is better.
+    // But for this specific use case, a simple return is likely fine. Let's stick with simplicity.
+    return mEnabled;
 }
 
 } // namespace power

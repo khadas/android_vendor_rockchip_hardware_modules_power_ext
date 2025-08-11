@@ -311,6 +311,10 @@ binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
             mManager->setDebug(false);
         } else if (strcmp(args[i], "trace_off") == 0) {
             mManager->stopTrace();
+        } else if (strcmp(args[i], "enable") == 0) {
+            mManager->setEnabled(true);
+        } else if (strcmp(args[i], "disable") == 0) {
+            mManager->setEnabled(false);
         } else if (strcmp(args[i], "profiles") == 0) {
             typeMask |= 0x02;
         } else if (strcmp(args[i], "trace") == 0) {
@@ -325,6 +329,8 @@ binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
         result += "---------- Usage ----------\n";
         result += "dumpsys android.hardware.power.IPower/default [options]\n\n";
         result += "Options:\n";
+        result += "  enable       - Enable the MagicBoost manager\n";
+        result += "  disable      - Disable the MagicBoost manager, release all locks\n";
         result += "  debug_on     - Enable detailed debug logging\n";
         result += "  debug_off    - Disable detailed debug logging\n";
         result += "  trace_on     - Start tracing indefinite profile locks\n";
