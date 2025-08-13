@@ -282,6 +282,11 @@ void Profile::release(const std::string& rootProfileName) {
         LOG(INFO) << "[DEBUG] Releasing profile '" << getName() << "' (Root: " << rootProfileName << ")";
     }
 
+    if (!mManager->isEnabled()) {
+        LOG(INFO) << "MagicBoostManager is disabled. Ignoring release request for profile '" << getName() << "'.";
+        return;
+    }
+
     for (const auto& aliasName : mAlias) {
         Profile aliasedProfile;
         if (mManager->getProfile(aliasName, aliasedProfile)) {
