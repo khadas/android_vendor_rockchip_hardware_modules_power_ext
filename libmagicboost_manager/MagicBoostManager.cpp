@@ -67,7 +67,15 @@ bool writeValueToFile(const std::string& path, const std::string& value) {
 std::string Cluster::toString() const {
     std::stringstream ss;
     ss << "Cluster(name=" << mName << ", type=" << mType 
-       << ", info_min=" << mMinFreq << ", info_max=" << mMaxFreq << ", initial_gov=" << mInitialGovernor;
+       << ", level=" << mLevel << ", info_min=" << mMinFreq << ", info_max=" << mMaxFreq << ", initial_gov=" << mInitialGovernor;
+
+    if (!mRelatedCpus.empty()) {
+        ss << ", related_cpus=[";
+        for (size_t i = 0; i < mRelatedCpus.size(); ++i) {
+            ss << mRelatedCpus[i] << (i == mRelatedCpus.size() - 1 ? "" : ", ");
+        }
+        ss << "]";
+    }
 
     // Read and append current values for debugging in dumpsys
     std::string currentMin = "N/A", currentMax = "N/A", currentGov = "N/A";
@@ -331,6 +339,8 @@ void MagicBoostManager::loadConfig(const std::string& configPath) {
         });
     }
 
+    sortAndLevelClusters();
+
     if (root.isMember("profiles") && root["profiles"].isArray()) {
         parseProfiles(root["profiles"]);
     }
@@ -390,6 +400,23 @@ void MagicBoostManager::discoverClusters(const Json::Value& hwInfo) {
                 if(hwInfo.isMember("info_max_path")) {
                      readValueFromFile(cluster->mPaths["info_max_path"], cluster->mMaxFreq);
                 }
+
+                // Read related cpus if sub_path is defined
+                if (hwInfo.isMember("sub_path")) {
+                    std::string relatedCpusStr;
+                    if (readValueFromFile(cluster->mPaths["sub_path"], relatedCpusStr)) {
+                        std::istringstream iss(relatedCpusStr);
+                        int cpu_id;
+                        while (iss >> cpu_id) {  // 自动以空白字符分隔
+                            if (cpu_id >= 0) {
+                                cluster->mRelatedCpus.push_back(cpu_id);
+                            } else {
+                                LOG(WARNING) << "Invalid CPU id: " << cpu_id;
+                            }
+                        }
+                    }
+                }
+
                 // Also read the initial governor state
                 if (hwInfo.isMember("governor_path")) {
                     // Set a default governor on initialization if specified
@@ -408,6 +435,37 @@ void MagicBoostManager::discoverClusters(const Json::Value& hwInfo) {
         }
     }
     closedir(dir);
+}
+
+void MagicBoostManager::sortAndLevelClusters() {
+    if (mClusters.empty()) return;
+
+    // Group clusters by type
+    std::map<std::string, std::vector<Cluster*>> typedClusters;
+    for (auto& cluster_ptr : mClusters) {
+        typedClusters[cluster_ptr->getType()].push_back(cluster_ptr.get());
+    }
+
+    // Sort and level within each type group
+    for (auto& pair : typedClusters) {
+        auto& clusters = pair.second;
+        // Sort by max_freq in ascending order
+        std::sort(clusters.begin(), clusters.end(), [](const Cluster* a, const Cluster* b) {
+            return a->getMaxFreq() < b->getMaxFreq();
+        });
+
+        // Assign levels
+        if (!clusters.empty()) {
+            int currentLevel = 1;
+            clusters[0]->mLevel = currentLevel;
+            for (size_t i = 1; i < clusters.size(); ++i) {
+                if (clusters[i]->getMaxFreq() > clusters[i-1]->getMaxFreq()) {
+                    currentLevel++;
+                }
+                clusters[i]->mLevel = currentLevel;
+            }
+        }
+    }
 }
 
 void MagicBoostManager::parseProfiles(const Json::Value& profiles) {

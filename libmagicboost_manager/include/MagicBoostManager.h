@@ -54,6 +54,8 @@ public:
     const std::map<std::string, std::string>& getPaths() const { return mPaths; }
     long getMinFreq() const { return mMinFreq; }
     long getMaxFreq() const { return mMaxFreq; }
+    const std::vector<int>& getRelatedCpus() const { return mRelatedCpus; }
+    int getLevel() const { return mLevel; }
 
     std::string toString() const;
 
@@ -70,6 +72,8 @@ private:
     std::map<std::string, std::string> mPaths;
     long mMinFreq = -1;
     long mMaxFreq = -1;
+    int mLevel = -1;
+    std::vector<int> mRelatedCpus;
     
     // We also need initial governor
     std::string mInitialGovernor;
@@ -213,6 +217,7 @@ private:
     void parseHardwareInfo(const Json::Value& hardwareInfo);
     void parseProfiles(const Json::Value& profiles);
     void discoverClusters(const Json::Value& hwInfo);
+    void sortAndLevelClusters();
 
     // Note: File I/O functions are now free functions outside the class
 

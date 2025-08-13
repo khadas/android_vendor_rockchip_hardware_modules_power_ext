@@ -10,7 +10,8 @@
             "min_path": "scaling_min_freq",
             "max_path": "scaling_max_freq",
             "governor_path": "scaling_governor",
-            "default_gov": "schedutil"
+            "default_gov": "schedutil",
+            "sub_path": "related_cpus"
         },
         {
             "name": "gpu",
