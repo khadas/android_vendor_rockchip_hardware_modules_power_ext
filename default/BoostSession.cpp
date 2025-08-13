@@ -67,6 +67,8 @@ ndk::ScopedAStatus BoostSession::acquire(const std::string& in_profileName, int3
 ndk::ScopedAStatus BoostSession::release(const std::string& in_profileName) {
     std::lock_guard<std::mutex> lock(mMutex);
     LOG(INFO) << "BoostSession(pid=" << mTag.pid << ", tid=" << mTag.tid << ", tag=" << mTag.tag << ")::release " << in_profileName;
+    auto* manager = mService->getManager();
+    if (!manager) return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
 
     auto it = std::find_if(mAcquiredProfiles.begin(), mAcquiredProfiles.end(),
                            [&](const auto& p){ return p.getName() == in_profileName; });
