@@ -2,7 +2,6 @@
 #include <fstream>
 #include <sstream>
 #include <dirent.h>
-#define LOG_TAG "MagicBoostManager"
 
 #include <android-base/logging.h>
 #include <android-base/file.h>
@@ -181,7 +180,9 @@ void Cluster::release(const std::string& pathAlias, const std::string& profileNa
 
     auto lockIt = mActiveLocks.find(path);
     if (lockIt == mActiveLocks.end()) {
-        LOG(WARNING) << "Attempted to release a lock that was not active for path: " << path;
+        if (debug) {
+            LOG(WARNING) << "Attempted to release a lock that was not active for path: " << path;
+        }
         return;
     }
 
@@ -248,7 +249,9 @@ void Profile::acquire(int durationMs, const std::string& rootProfileName) {
     }
 
     if (!mManager->isEnabled()) {
-        LOG(INFO) << "MagicBoostManager is disabled. Ignoring acquire request for profile '" << getName() << "'.";
+        if (mManager->isDebugEnabled()) {
+            LOG(WARNING) << "MagicBoostManager is disabled. Ignoring acquire request for profile '" << getName() << "'.";
+        }
         return;
     }
     
@@ -283,7 +286,9 @@ void Profile::release(const std::string& rootProfileName) {
     }
 
     if (!mManager->isEnabled()) {
-        LOG(INFO) << "MagicBoostManager is disabled. Ignoring release request for profile '" << getName() << "'.";
+        if (mManager->isDebugEnabled()) {
+            LOG(WARNING) << "MagicBoostManager is disabled. Ignoring release request for profile '" << getName() << "'.";
+        }
         return;
     }
 
@@ -352,7 +357,7 @@ void MagicBoostManager::loadConfig(const std::string& configPath) {
     
     mInitialized = !mClusters.empty() && !mProfiles.empty();
     if (mInitialized) {
-        LOG(INFO) << "MagicBoostConfig initialized successfully.";
+        LOG(INFO) << "loading config file: " << configPath << " successfully.";
     } else {
         LOG(ERROR) << "MagicBoostConfig initialization failed. Check config file and system state.";
     }

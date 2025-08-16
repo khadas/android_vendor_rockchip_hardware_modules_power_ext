@@ -7,6 +7,8 @@
 #include <aidl/android/hardware/power/BnPower.h>
 #include <MagicBoostManager.h>
 
+#define VERSION "version 14.0, add MagicBoost support"
+
 #define APEX_CONFIG_PATH_PREFIX std::string("/apex/com.rockchip.power_ext/etc/")
 #define VENDOR_CONFIG_PATH_PREFIX std::string("/vendor/etc/")
 

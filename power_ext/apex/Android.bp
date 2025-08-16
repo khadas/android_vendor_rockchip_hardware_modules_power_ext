@@ -1,0 +1,47 @@
+genrule {
+    name: "gen-com.rockchip.power_ext.rc",
+    srcs: [
+        ":power-aidl-rockchip-ext.rc",
+    ],
+    cmd: "sed -E 's/\\/vendor/\\/apex\\/com.rockchip.power_ext/' $(in) > $(out)",
+    out: ["power-aidl-rockchip-ext.rc"],
+}
+
+apex_key {
+    name: "com.rockchip.power_ext.key",
+    public_key: "com.rockchip.power_ext.avbpubkey",
+    private_key: "com.rockchip.power_ext.pem",
+}
+
+android_app_certificate {
+    name: "com.rockchip.power_ext.certificate",
+    certificate: "com.rockchip.power_ext",
+}
+
+prebuilt_etc {
+    name: "com.rockchip.power_ext.rc",
+    src: ":gen-com.rockchip.power_ext.rc",
+    installable: false,
+}
+
+apex {
+    name: "com.rockchip.power_ext",
+    manifest: "apex_manifest.json",
+    key: "com.rockchip.power_ext.key",
+    certificate: ":com.rockchip.power_ext.certificate",
+    updatable: false,
+    defaults: [
+        "rockchip-power_ext-config-default",
+    ],
+    file_contexts: "file_contexts",
+    soc_specific: true,
+    binaries: [
+        "android.hardware.power-service.rockchip_ext",
+    ],
+    prebuilts: [
+        "com.rockchip.power_ext.rc",
+    ],
+    vintf_fragments: [
+        ":power-aidl-rockchip-ext.xml",
+    ],
+}

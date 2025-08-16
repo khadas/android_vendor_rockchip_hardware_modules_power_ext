@@ -5,7 +5,6 @@
 #include "Power.h"
 #include "PowerHintSession.h"
 #include <aidl/android/hardware/power/Boost.h>
-#define LOG_TAG "PowerAIDL"
 
 #include <android-base/logging.h>
 #include <cutils/properties.h>
@@ -19,8 +18,6 @@
 #include <android-base/properties.h>
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
-
-#define VERSION "version 14.0, add MagicBoost support"
 
 static bool kDebug = false;
 
@@ -158,6 +155,7 @@ binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
 
     result += "---------- Standard Power HAL State ----------\n";
     result += "Hint Sessions: " + std::to_string(mPowerHintSessions.size()) + "\n";
+    result += "Version: " + std::string(VERSION) + "\n";
     result += "------------------------------------------\n\n";
 
     uint32_t typeMask = 0x01;
@@ -211,7 +209,8 @@ binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
         result += "  trace_on     - Start tracing indefinite profile locks\n";
         result += "  trace_off    - Stop tracing and clear trace data\n";
         result += "  profiles     - Include available profiles information in output\n";
-        result += "  trace        - Include currently traced profiles in output\n\n";
+        result += "  trace        - Include currently traced profiles in output\n";
+        result += "  load <file>  - Load a custom config file\n\n";
         result += "Examples:\n";
         result += "  dumpsys android.hardware.power.IPower/default debug_on profiles\n";
         result += "  dumpsys android.hardware.power.IPower/default trace_on\n";

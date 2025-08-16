@@ -1,0 +1,11 @@
+{
+    "profiles": [
+        {
+            "name": "EXPENSIVE_RENDERING",
+            "description": "RK3588 Expensive rendering profile",
+            "alias": [
+                "ddr_base_highest"
+            ]
+        }
+    ]
+}

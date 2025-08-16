@@ -1,6 +1,21 @@
+apex_defaults {
+    name: "rockchip-power_ext-config-default",
+    prebuilts: [
+        "magic_boost.json",
+        "magic_boost_rk3588.json",
+    ],
+}
+
 prebuilt_etc {
     name: "magic_boost.json",
     vendor: true,
     src: "magic_boost.json",
+    filename_from_src: true,
+}
+
+prebuilt_etc {
+    name: "magic_boost_rk3588.json",
+    vendor: true,
+    src: "magic_boost_rk3588.json",
     filename_from_src: true,
 }

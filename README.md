@@ -45,10 +45,54 @@ Power AIDL 的主要实现包括：
 
 ## 调试
 
-在 adb 中执行以下命令, 带 debug 参数时，会打开 log 调试开关。
+可以通过 `adb shell dumpsys` 命令与 Power HAL 进行交互，以进行调试和状态检查。
+
+### 基本用法
+
+执行以下命令可以查看 MagicBoost 管理器的当前状态，包括已发现的硬件集群（CPU, GPU 等）及其当前状态（频率，调节器等）。
+
 ```bash
-adb shell dumpsys android.hardware.power.IPower/default [debug]
+adb shell dumpsys android.hardware.power.IPower/default
 ```
+
+### 调试选项
+
+`dumpsys` 命令支持多种参数，用于控制日志记录、功能开关和信息展示：
+
+-   `debug_on`: 启用详细的调试日志。日志将输出到 logcat 中，tag 为 `MagicBoostAIDL`。
+-   `debug_off`: 关闭调试日志。
+-   `enable`: 启用 MagicBoost 管理器。
+-   `disable`: 禁用 MagicBoost 管理器并释放所有性能锁，将硬件恢复到默认状态。
+-   `trace_on`: 开始跟踪**长时持有**（indefinite）的 profile 锁。
+-   `trace_off`: 停止并清除跟踪数据。
+-   `profiles`: 在输出中包含所有可用的 profile 列表。
+-   `trace`: 在输出中包含当前被跟踪的 profile 锁的详细信息。
+-   `load <file>`: 加载一个自定义的配置文件。
+
+**示例:**
+
+```bash
+# 打开调试日志并查看可用的 profile
+adb shell dumpsys android.hardware.power.IPower/default debug_on profiles
+```
+
+### 动态加载配置文件 (load)
+
+这是一个非常强大的调试功能，允许您在设备运行时动态加载一个新的配置文件，而**无需重新编译或重启设备**。这对于快速测试和微调 `profile` 非常有用。
+
+**使用方法:**
+
+1.  将您修改后的 `magic_boost.json` (或任何其他自定义配置文件) 推送到设备上，例如 `/data/local/tmp/` 目录：
+    ```bash
+    adb push configs/magic_boost_rk3588.json /data/local/tmp/test_config.json
+    ```
+
+2.  使用 `load` 命令让 Power HAL 加载这个文件：
+    ```bash
+    adb shell dumpsys android.hardware.power.IPower/default load /data/local/tmp/test_config.json
+    ```
+
+加载后，文件中定义的 `profile` 将会覆盖或添加到当前运行的配置中。您可以通过再次执行 `dumpsys` 并带上 `profiles` 参数来验证更改是否生效。
 
 ## 配置
 
@@ -129,6 +173,64 @@ adb shell dumpsys android.hardware.power.IPower/default [debug]
 **如何自定义 Profile:**
 
 您可以添加新的基础 profile 来微调某个硬件，或者创建新的复合 profile 来应对特定的应用场景。例如，要创建一个新的游戏模式，可以组合不同的基础 profile，甚至可以为该模式创建一个新的基础 profile，专门设置某个硬件参数。
+
+### 高级配置：覆盖和特定平台配置
+
+系统支持通过创建特定的 JSON 配置文件来覆盖默认的 `magic_boost.json` 中的 `profiles` 或为特定硬件平台/产品添加新的 `profiles`。
+
+#### 加载顺序与覆盖规则
+
+系统启动时，会按以下顺序加载配置文件：
+1.  `/vendor/etc/power/magic_boost.json` (或 APEX 路径下的) - 这是基础配置文件。
+2.  基于平台 (`ro.board.platform`) 的配置文件，例如: `.../magic_boost_rk3588.json`。
+3.  基于产品型号 (`ro.product.odm.model`) 的配置文件，例如: `.../magic_boost_MyDevice.json`。
+
+加载是**增量式**的。如果后续加载的配置文件中包含与已加载的 profile 同名的 `profile`，则新的 `profile` 会**覆盖**旧的。如果 `profile` 名称是新的，则会被添加进去。`hardware_info` 部分只在 `magic_boost.json` 中解析，后续的配置文件应只包含 `profiles` 数组。
+
+#### 示例：为 RK3588 平台自定义 Profile
+
+假设我们想为 RK3588 平台修改 `EXPENSIVE_RENDERING` 这个 profile 的行为。
+
+1.  **创建新的配置文件**:
+    在 `configs/` 目录下创建一个名为 `magic_boost_rk3588.json` 的新文件。
+
+2.  **定义覆盖 Profile**:
+    在该文件中，我们只定义需要覆盖或添加的 `profiles`。例如，我们让 `EXPENSIVE_RENDERING` 只提升 DDR 频率：
+    ```json
+    {
+        "profiles": [
+            {
+                "name": "EXPENSIVE_RENDERING",
+                "description": "RK3588 Expensive rendering profile",
+                "alias": [
+                    "ddr_base_highest"
+                ]
+            }
+        ]
+    }
+    ```
+    当系统在一个 `ro.board.platform` 属性为 "rk3588" 的设备上运行时，这个新的 `EXPENSIVE_RENDERING` 定义会覆盖 `magic_boost.json` 中的默认定义。
+
+3.  **更新构建文件**:
+    最后，需要将这个新的配置文件添加到 `configs/Android.bp` 中，以便编译系统能将它打包到系统中。
+    ```java
+    apex_defaults {
+        name: "rockchip-power_ext-config-default",
+        prebuilts: [
+            "magic_boost.json",
+            "magic_boost_rk3588.json", // 添加新文件
+        ],
+    }
+
+    prebuilt_etc {
+        name: "magic_boost_rk3588.json", // 为新文件添加 prebuilt_etc
+        vendor: true,
+        src: "magic_boost_rk3588.json",
+        filename_from_src: true,
+    }
+    ```
+
+通过这种方式，您可以为不同的硬件平台或产品型号维护一套独立的、可覆盖的性能配置，而无需修改基础的 `magic_boost.json` 文件。
 
 ## 实现细节
 

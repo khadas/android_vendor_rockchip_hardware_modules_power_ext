@@ -11,6 +11,8 @@
 #include <json/json.h>
 #include <set>
 
+#define LOG_TAG "MagicBoostAIDL"
+
 namespace rockchip {
 namespace power {
 
