@@ -54,18 +54,23 @@ void Power::getSupportedPlatform() {
         return;
     }
 
+    // 加载默认的 apex config
+    mManager->loadConfig(APEX_CONFIG_PATH_PREFIX + "magic_boost.json");
+
     // 加载额外的，可覆盖的 spec config，比如平台
     std::string platform = ::android::base::GetProperty("ro.board.platform", "");
     if (!platform.empty()) {
         PW_LOG_DEBUG("Loading spec config for platform: %s", platform.c_str());
-        mManager->loadConfig("/vendor/etc/magic_boost_" + platform + ".json");
+        mManager->loadConfig(APEX_CONFIG_PATH_PREFIX + "magic_boost_" + platform + ".json");
+        mManager->loadConfig(VENDOR_CONFIG_PATH_PREFIX + "magic_boost_" + platform + ".json");
     }
 
     // 加载额外的，可覆盖的 spec config，比如机型
     std::string model = ::android::base::GetProperty("ro.product.odm.model", "");
     if (!model.empty()) {
         PW_LOG_DEBUG("Loading spec config for model: %s", model.c_str());
-        mManager->loadConfig("/vendor/etc/magic_boost_" + model + ".json");
+        mManager->loadConfig(APEX_CONFIG_PATH_PREFIX + "magic_boost_" + model + ".json");
+        mManager->loadConfig(VENDOR_CONFIG_PATH_PREFIX + "magic_boost_" + model + ".json");
     }
 
     _spec_config_loaded = true;

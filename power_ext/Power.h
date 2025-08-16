@@ -7,6 +7,9 @@
 #include <aidl/android/hardware/power/BnPower.h>
 #include <MagicBoostManager.h>
 
+#define APEX_CONFIG_PATH_PREFIX std::string("/apex/com.rockchip.power_ext/etc/")
+#define VENDOR_CONFIG_PATH_PREFIX std::string("/vendor/etc/")
+
 namespace aidl {
 namespace android {
 namespace hardware {
