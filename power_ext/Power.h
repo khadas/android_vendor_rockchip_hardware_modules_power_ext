@@ -33,6 +33,7 @@ public:
 private:
     MagicBoostManager* mManager;
     int8_t _boot_complete = -1;
+    bool _spec_config_loaded = false;
     std::vector<std::shared_ptr<IPowerHintSession>> mPowerHintSessions;
 
     void getSupportedPlatform();

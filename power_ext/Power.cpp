@@ -48,6 +48,27 @@ void Power::getSupportedPlatform() {
         // Boot complete, enable MagicBoostManager
         mManager->setEnabled(true);
     }
+
+    // 如果已经加载了spec config，则不加载
+    if (_spec_config_loaded) {
+        return;
+    }
+
+    // 加载额外的，可覆盖的 spec config，比如平台
+    std::string platform = ::android::base::GetProperty("ro.board.platform", "");
+    if (!platform.empty()) {
+        PW_LOG_DEBUG("Loading spec config for platform: %s", platform.c_str());
+        mManager->loadConfig("/vendor/etc/magic_boost_" + platform + ".json");
+    }
+
+    // 加载额外的，可覆盖的 spec config，比如机型
+    std::string model = ::android::base::GetProperty("ro.product.odm.model", "");
+    if (!model.empty()) {
+        PW_LOG_DEBUG("Loading spec config for model: %s", model.c_str());
+        mManager->loadConfig("/vendor/etc/magic_boost_" + model + ".json");
+    }
+
+    _spec_config_loaded = true;
 }
 
 ndk::ScopedAStatus Power::setMode(Mode type, bool enabled) {
@@ -159,6 +180,15 @@ binder_status_t Power::dump(int fd, const char** args, uint32_t numArgs) {
             typeMask |= 0x02;
         } else if (strcmp(args[i], "trace") == 0) {
             typeMask |= 0x04;
+        } else if (strcmp(args[i], "load") == 0) {
+            if (i + 1 < numArgs) {
+                result = "Loading config file: " + std::string(args[i+1]) + "\n";
+                mManager->loadConfig(args[i+1]);
+            } else {
+                result = "Usage: dumpsys android.hardware.power.IPower/default load <config_file>\n";
+            }
+            write(fd, result.c_str(), result.length());
+            return STATUS_OK;
         }
     }
 

@@ -144,6 +144,12 @@ public:
     explicit MagicBoostManager(const std::string& configPath = "/vendor/etc/magic_boost.json");
     ~MagicBoostManager();
 
+    /**
+     * @brief Loads a configuration file.
+     * @param configPath The path to the configuration file.
+     */
+    void loadConfig(const std::string& configPath);
+
     std::vector<std::string> getAvailableProfiles();
     bool isProfileSupport(const std::string& profileName);
 
@@ -213,7 +219,6 @@ public:
 private:
     friend class Cluster; // Allow Cluster to access private members for tracing
 
-    void loadConfig(const std::string& configPath);
     void parseHardwareInfo(const Json::Value& hardwareInfo);
     void parseProfiles(const Json::Value& profiles);
     void discoverClusters(const Json::Value& hwInfo);

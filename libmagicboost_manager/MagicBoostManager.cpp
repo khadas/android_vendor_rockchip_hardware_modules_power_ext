@@ -502,6 +502,7 @@ void MagicBoostManager::parseProfiles(const Json::Value& profiles) {
             }
         }
         
+        // 如果profile同名，会覆盖上一个（这是map的默认行为）
         mProfiles[p.getName()] = p;
     }
 }
