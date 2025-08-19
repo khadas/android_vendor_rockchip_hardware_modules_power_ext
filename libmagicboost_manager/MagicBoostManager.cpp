@@ -65,6 +65,16 @@ bool writeValueToFile(const std::string& path, const std::string& value) {
 // toString implementations
 std::string Cluster::toString() const {
     std::stringstream ss;
+    if (!mSwitchPath.empty()) {
+        auto switchPathIt = mPaths.find("switch_path");
+        std::string currentSwitchState = "N/A";
+        if (switchPathIt != mPaths.end()) {
+            readValueFromFile(switchPathIt->second, currentSwitchState);
+        }
+        ss << "Cluster(name=" << mName << ", type=" << mType
+           << ", switch_path=" << switchPathIt->second << ", switch_value=" << currentSwitchState << ")";
+        return ss.str();
+    }
     ss << "Cluster(name=" << mName << ", type=" << mType 
        << ", level=" << mLevel << ", info_min=" << mMinFreq << ", info_max=" << mMaxFreq << ", initial_gov=" << mInitialGovernor;
 
@@ -135,6 +145,7 @@ void Cluster::acquire(const std::string& pathAlias, const std::string& value, in
         if (pathAlias == "min_path") lockState.originalValue = std::to_string(mMinFreq);
         else if (pathAlias == "max_path") lockState.originalValue = std::to_string(mMaxFreq);
         else if (pathAlias == "governor_path") lockState.originalValue = mInitialGovernor;
+        else if (pathAlias == "switch_path") lockState.originalValue = mSwitchValue;
         else lockState.originalValue = ""; // No known fallback
     }
 
@@ -437,6 +448,16 @@ void MagicBoostManager::discoverClusters(const Json::Value& hwInfo) {
                         // Read back the (potentially new) governor as the initial state
                         readValueFromFile(cluster->mPaths["governor_path"], cluster->mInitialGovernor);
                     }
+                }
+
+                if (hwInfo.isMember("switch_path")) {
+                    cluster->mSwitchPath = cluster->mBasePath + "/" + hwInfo["switch_path"].asString();
+                    if (access(cluster->mSwitchPath.c_str(), F_OK) != 0) {
+                        LOG(WARNING) << "Switch path " << cluster->mSwitchPath << " does not exist.";
+                        cluster->mSwitchPath = "";
+                        continue;
+                    }
+                    readValueFromFile(cluster->mSwitchPath, cluster->mSwitchValue);
                 }
 
                 mClusters.push_back(std::move(cluster));

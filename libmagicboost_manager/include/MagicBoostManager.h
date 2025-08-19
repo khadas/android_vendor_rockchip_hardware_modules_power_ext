@@ -71,6 +71,8 @@ private:
     std::string mName;
     std::string mType;
     std::string mBasePath;
+    std::string mSwitchPath;
+    std::string mSwitchValue;
     std::map<std::string, std::string> mPaths;
     long mMinFreq = -1;
     long mMaxFreq = -1;

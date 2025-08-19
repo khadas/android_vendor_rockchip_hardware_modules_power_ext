@@ -14,6 +14,13 @@
             "sub_path": "related_cpus"
         },
         {
+            "name": "cpu_idle",
+            "description": "CPU Idle Switch",
+            "base_path": "/sys/devices/system/cpu",
+            "parser": "cpu",
+            "switch_path": "cpuidle/state1/disable"
+        },
+        {
             "name": "gpu",
             "description": "GPU",
             "base_path": "/sys/class/devfreq",
@@ -129,6 +136,19 @@
                     "index": "all",
                     "path_alias": ["governor_path"],
                     "value": "schedutil"
+                }
+            ]
+        },
+        {
+            "name": "cpu_idle_disable",
+            "description": "CPU Idle Disable",
+            "nodes": [
+                {
+                    "name": "cpu_idle_disable",
+                    "alias": "cpu_idle",
+                    "index": "all",
+                    "path_alias": ["switch_path"],
+                    "value": "1"
                 }
             ]
         },
@@ -319,6 +339,7 @@
             "description": "AOSP App launch profile",
             "alias": [
                 "cpu_base_highest",
+                "cpu_idle_disable",
                 "gpu_base_highest",
                 "ufs_base_highest",
                 "vop_base_highest",
@@ -459,6 +480,7 @@
             "description": "Rockchip Benchmark profile",
             "alias": [
                 "cpu_base_highest",
+                "cpu_idle_disable",
                 "gpu_base_highest",
                 "ufs_base_highest",
                 "vop_base_highest",
