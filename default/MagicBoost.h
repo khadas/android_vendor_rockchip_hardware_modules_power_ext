@@ -1,6 +1,7 @@
 #pragma once
 
 #include <aidl/rockchip/hardware/power/BnMagicBoost.h>
+#include <aidl/rockchip/hardware/power/IBoostSessionCallback.h>
 #include <MagicBoostManager.h>
 #include <mutex>
 #include <map>
@@ -22,6 +23,8 @@ public:
     
     ndk::ScopedAStatus openSession(const BoostSessionTag& in_tag,
                                    std::shared_ptr<IBoostSession>* _aidl_return) override;
+    ndk::ScopedAStatus openSessionAsync(const BoostSessionTag& in_tag,
+                                        const std::shared_ptr<IBoostSessionCallback>& cb) override;
     ndk::ScopedAStatus registerBoostConfig(const BoostConfig& in_config) override;
     ndk::ScopedAStatus unregisterBoostConfig(const std::string& in_configName) override;
     ndk::ScopedAStatus getAvailableProfiles(std::vector<BoostProfile>* _aidl_return) override;
@@ -47,4 +50,4 @@ private:
 }  // namespace power
 }  // namespace hardware
 }  // namespace rockchip
-}  // namespace aidl 
+}  // namespace aidl

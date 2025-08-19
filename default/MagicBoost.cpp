@@ -58,6 +58,44 @@ ndk::ScopedAStatus MagicBoost::openSession(const BoostSessionTag& in_tag,
     return ndk::ScopedAStatus::ok();
 }
 
+ndk::ScopedAStatus MagicBoost::openSessionAsync(const BoostSessionTag& in_tag,
+                                                const std::shared_ptr<IBoostSessionCallback>& cb) {
+    if (!cb) {
+        LOG(ERROR) << "Missing callback";
+        return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+    }
+
+    const pid_t callingPid = AIBinder_getCallingPid();
+    const uid_t callingUid = AIBinder_getCallingUid();
+    LOG(INFO) << "MagicBoost::openSessionAsync for tag (pid=" << in_tag.pid << ", tid="
+              << in_tag.tid << ", tag=" << in_tag.tag
+              << ") from calling PID: " << callingPid << ", UID: " << callingUid;
+
+    // Skipping check for system_server
+    if (callingUid != 1000) {
+        // Security checks
+        if (in_tag.pid != callingPid) {
+            LOG(ERROR) << "PID mismatch: provided pid=" << in_tag.pid << ", but caller pid=" << callingPid;
+            cb->onSessionCreated(-1, nullptr);
+            return ndk::ScopedAStatus::ok();
+        }
+        if (in_tag.tid <= 0) {
+            LOG(ERROR) << "Invalid BoostSessionTag: tid must be positive.";
+            cb->onSessionCreated(-2, nullptr);
+            return ndk::ScopedAStatus::ok();
+        }
+    }
+
+    auto session = ndk::SharedRefBase::make<BoostSession>(this, in_tag);
+    session->linkToDeath();
+
+    AIBinder* binder = session->asBinder().get();
+    std::lock_guard<std::mutex> lock(mSessionMutex);
+    mSessions[binder] = session;
+
+    cb->onSessionCreated(0, session);
+    return ndk::ScopedAStatus::ok();
+}
 ndk::ScopedAStatus MagicBoost::getAvailableProfiles(std::vector<BoostProfile>* _aidl_return) {
     if (mManager) {
         auto profileNames = mManager->getAvailableProfiles();
