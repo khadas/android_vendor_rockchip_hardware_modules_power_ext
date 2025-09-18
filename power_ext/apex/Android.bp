@@ -30,6 +30,7 @@ apex {
     key: "com.rockchip.power_ext.key",
     certificate: ":com.rockchip.power_ext.certificate",
     updatable: false,
+    use_vndk_as_stable: true,
     defaults: [
         "rockchip-power_ext-config-default",
     ],
